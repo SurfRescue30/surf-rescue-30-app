@@ -11,6 +11,7 @@ Mobile-first voice log and toolkit for the Surf Rescue 30 offshore rescue boat (
 - **Used on a boat.** Direct sunlight (high contrast only), wet fingers (≥48px targets, every swipe has a button equivalent), patchy signal.
 - **Must never lose an entry.** Recording saves a draft as words arrive; entries, shift and draft live in localStorage and survive reloads, screen lock and the app being closed.
 - **Devices:** mix of iPhone and Android, plus an iPad on the boat. Check layouts at 390px and 820px wide.
+- **Look:** white cards on a pale grey page, sentence-case headings, thin lines, flat buttons with one solid colour for the main action; red/yellow header and solid-red warnings stay. Colours are variables at the top of `style.css`. Keep the log compact (crew request): it's the one screen where more entries beat more white space.
 - `en-AU` speech, Australian spelling, 24-hour times in the log.
 
 ## Files

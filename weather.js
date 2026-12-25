@@ -270,7 +270,7 @@
   function renderModel({ wx, sea }, at) {
     model = { data: { wx, sea }, at };
     markReady('model');
-    wxUpdated.textContent = `· ${ageLabel(at)}`;
+    wxUpdated.textContent = ageLabel(at);
     const h = wx.hourly, m = sea.hourly;
     const nowKey = sydneyKey(new Date());
     let start = h.time.findIndex(t => t.slice(0, 13) >= nowKey);

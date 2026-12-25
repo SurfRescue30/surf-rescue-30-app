@@ -195,6 +195,9 @@ await check('records an entry with formatting and local-word corrections', async
 await check('voice entries get a GPS position and nearest landmark', async () => {
   await page.waitForFunction(() => document.querySelector('.log-entry:last-child .pos'), null, { timeout: 5000 });
   const pos = await page.textContent('.log-entry:last-child .pos');
+  // The crew want the log compact: spacing around an entry's own lines stays small
+  const spare = await page.$eval('.log-entry:last-child', e => e.offsetHeight - ['.timestamp', '.text', '.pos'].reduce((h, q) => h + e.querySelector(q).getBoundingClientRect().height, 0));
+  assert(spare < 28, `log entry has ${spare}px of spare height`);
   assert(/33°58\.\d{3}′S 151°16\.\d{3}′E/.test(pos) && /NM \d{3}°T from|at /.test(pos), `pos "${pos}"`);
 });
 

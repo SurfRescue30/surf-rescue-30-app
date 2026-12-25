@@ -39,7 +39,7 @@ export const SCREENS = [
   {
     id: 'log',
     title: 'Log',
-    blurb: 'The main screen. The red and yellow header scrolls away; the blue tabs and the 2 NM bar stay pinned at the top, and the microphone stays at the bottom.',
+    blurb: 'The main screen. The red and yellow header scrolls away; the tabs and the 2 NM bar stay pinned at the top, and the microphone stays at the bottom.',
     components: [
       { selector: '#tabs', title: 'Tabs',
         what: 'Log, Weather, Tools and Info. They stay pinned while the page scrolls.',
@@ -95,7 +95,7 @@ export const SCREENS = [
     blurb: 'Conditions off Malabar, BOM warnings and the official BOM marine forecast, all inside the app.',
     components: [
       { selector: '.unit-row', title: 'Wind speed units',
-        what: 'Knots or km/h. The selected one is filled yellow with a tick.',
+        what: 'Knots or km/h. The selected one is filled navy with a tick.',
         use: 'Each phone remembers its own choice. Applies to all wind speeds on this tab: the tiles, the Coastal Boating Forecast, the 24-hour strip, observed wind and the BOM forecast text (converted from knots, to the nearest 5).',
         note: 'The Windy map keeps the units it opened with; it has its own unit setting on the map legend.' },
       { selector: '#warnings-card', title: 'Warnings',
