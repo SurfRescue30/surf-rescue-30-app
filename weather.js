@@ -36,6 +36,14 @@
 
   const windLabel = () => units.wind === 'kmh' ? 'km/h' : 'kn';
   const wind = kn => kn == null ? null : units.wind === 'kmh' ? kn * 1.852 : kn;
+  // BOM writes winds in knots. In km/h, "25 to 40 knots" reads "45 to 75 km/h",
+  // to the nearest 5 as BOM's own land forecasts do; the row says it's converted
+  const inUnits = text => units.wind !== 'kmh' || !text ? text
+    : text.replace(/(\d+)(?:( to | or |-)(\d+))? (?:knots?|kn)\b/gi, (_, a, sep, b) => {
+      const kmh = n => Math.round(n * 1.852 / 5) * 5;
+      return `${kmh(a)}${b ? sep + kmh(b) : ''} km/h`;
+    });
+  const windsLabel = () => units.wind === 'kmh' ? 'Winds (converted from knots)' : 'Winds';
 
   unitPills.addEventListener('change', e => {
     units.wind = e.target.value;
@@ -631,7 +639,7 @@
     if (!p) return;
     const wrap = el('div', 'bom-period');
     wrap.append(el('div', 'bom-when', `BOM for ${p.label}`));
-    [['Winds', p.winds], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')]].filter(([, v]) => v).forEach(([k, v]) => {
+    [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')]].filter(([, v]) => v).forEach(([k, v]) => {
       const row = el('p');
       row.append(el('strong', null, k + ': '), v);
       wrap.append(row);
@@ -768,7 +776,7 @@
         const box = el('div', 'bom-period');
         box.append(el('div', 'bom-when', p.label));
         if (p.warning) box.append(el('div', 'bom-warning', '⚠️ ' + p.warning));
-        [['Winds', p.winds], ['Seas', p.seas], ['Swell', p.swell1], ['', p.swell2], ['Weather', p.weather], ['Caution', p.caution]]
+        [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', p.swell1], ['', p.swell2], ['Weather', inUnits(p.weather)], ['Caution', inUnits(p.caution)]]
           .filter(([, v]) => v)
           .forEach(([k, v]) => {
             const row = el('p');

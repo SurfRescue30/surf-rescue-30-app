@@ -96,7 +96,7 @@ export const SCREENS = [
     components: [
       { selector: '.unit-row', title: 'Wind speed units',
         what: 'Knots or km/h. The selected one is filled yellow with a tick.',
-        use: 'Each phone remembers its own choice. Applies to the tiles, the 24-hour strip and observed wind.',
+        use: 'Each phone remembers its own choice. Applies to all wind speeds on this tab: the tiles, the Coastal Boating Forecast, the 24-hour strip, observed wind and the BOM forecast text (converted from knots, to the nearest 5).',
         note: 'The Windy map keeps the units it opened with; it has its own unit setting on the map legend.' },
       { selector: '#warnings-card', title: 'Warnings',
         what: 'Current BOM warnings for Sydney waters (Sydney Coast and Sydney Enclosed Waters): strong wind, gale, hazardous surf, and severe weather for Sydney.',

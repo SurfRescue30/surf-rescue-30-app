@@ -631,11 +631,19 @@ await check('wind units switch to km/h and are remembered', async () => {
   await page.click('#wind-unit label:has-text("km/h")');
   assert((await page.textContent('#wx-now')).includes('26 km/h NNE'), 'tiles not in km/h');
   assert((await page.textContent('.strip .row-wind th')).includes('km/h'), 'strip not in km/h');
+  for (const id of ['#sea-card', '#bom-card']) {
+    // textContent, minus the "converted from knots" label
+    const text = (await page.textContent(id)).replace('(converted from knots)', '');
+    assert(/Northerly 35 to 45 km\/h/.test(text), `${id}: BOM winds not in km/h`);
+    assert(!/\d+ ?(kn|knots)\b/.test(text), `${id} still has knots: ${text.match(/.{20}\d+ ?(kn|knots)\b/)}`);
+  }
+  assert(/33 km\/h of wind.*48 km\/h of wind/.test(await page.textContent('#sea-limits')), 'limits not in km/h');
   await page.reload();
   await page.click('[data-tab="weather"]');
   await page.waitForSelector('.tile', { timeout: 5000 });
   assert((await page.textContent('#wx-now')).includes('26 km/h'), 'units not remembered');
   await page.click('#wind-unit label:has-text("knots")');
+  assert(/Northerly 20 to 25 knots/.test(await page.textContent('#sea-card')) && /18 kn of wind/.test(await page.textContent('#sea-limits')), 'not back in knots');
 });
 
 await check('live map: one Windy map whose layer follows the pills; full screen', async () => {
