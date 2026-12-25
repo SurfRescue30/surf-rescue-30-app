@@ -176,10 +176,13 @@
             <button type="button" id="sea-prev" aria-label="One hour earlier">‹</button>
             <div class="sea-slide">
               <output id="sea-hour" for="sea-range"></output>
+              <div class="sea-bar" id="sea-bar" aria-hidden="true"></div>
               <input type="range" id="sea-range" min="0" step="1" aria-label="Time of day" />
+              <div class="sea-hours" id="sea-hours" aria-hidden="true"></div>
             </div>
             <button type="button" id="sea-next" aria-label="One hour later">›</button>
           </div>
+          <p class="sea-key" aria-hidden="true">Waves <span class="sea-key-bar"></span> darker is bigger</p>
           <div class="tiles" id="sea-tiles"></div>
           <div id="sea-bom"></div>
           <p class="muted small">Model forecast for just off Malabar; expect bigger seas further out. "Waves" is wind waves and swell together. The maximum is about twice that: an occasional single wave.</p>

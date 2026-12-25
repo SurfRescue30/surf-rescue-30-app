@@ -164,7 +164,7 @@ async function getModel() {
   const common = `latitude=${POINT.lat}&longitude=${POINT.lon}&timezone=Australia%2FSydney&forecast_days=5`;
   const [wx, sea] = await Promise.all([
     getJsonRetry(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
-      '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day' +
+      '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +
       '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m'),
     getJsonRetry(`https://marine-api.open-meteo.com/v1/marine?${common}` +
       '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')

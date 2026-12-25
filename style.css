@@ -1499,4 +1499,13 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .s-bolt { fill: #FFD23F; stroke: var(--navy); stroke-width: 1; }
 .s-rain { fill: none; stroke: #3D6488; stroke-width: 1.6; stroke-linecap: round; }
 .is-night .s-rain { stroke: #A9C6E6; }
-@media (min-width: 600px) { #sea-tiles { grid-template-columns: repeat(4, 1fr); } }
+.sea-halves { display: flex; gap: 3px; width: 80%; margin-top: 0.2rem; }
+.sea-halves i { flex: 1; height: 8px; border-radius: 3px; border: 1px solid #4A5B70; }
+.sea-day input:checked + span .sea-halves i { border-color: var(--white); }
+/* The bar and hour labels line up with the slider thumb (about 24px wide) */
+.sea-bar { display: flex; height: 18px; margin-top: 0.3rem; border: 1px solid var(--navy); border-radius: 5px; overflow: hidden; }
+.sea-bar i, .sea-hours span { flex: 1 1 0; min-width: 0; }
+.sea-hours { display: flex; font-size: 0.72rem; font-weight: 700; margin-top: -0.5rem; }
+.sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
+.sea-key { font-size: 0.75rem; font-weight: 600; margin-bottom: 0.5rem; }
+.sea-key-bar { display: inline-block; width: 70px; height: 10px; margin: 0 0.25rem; border: 1px solid var(--navy); border-radius: 3px; background: linear-gradient(90deg, #E3F3FC, #5DB0E2, #061D3D); }

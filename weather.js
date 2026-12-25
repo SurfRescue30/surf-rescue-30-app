@@ -187,7 +187,7 @@
     const common = `latitude=${point.lat}&longitude=${point.lon}&timezone=Australia%2FSydney&forecast_days=5`;
     const [wx, sea] = await Promise.all([
       fetchHedged(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
-        '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day' +
+        '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +
         '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m'),
       fetchHedged(`https://marine-api.open-meteo.com/v1/marine?${common}` +
         '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')
@@ -305,7 +305,12 @@
   // WMO sea state words, by significant wave height
   const SEA_WORDS = [[0.1, 'Calm'], [0.5, 'Smooth'], [1.25, 'Slight'], [2.5, 'Moderate'], [4, 'Rough'],
     [6, 'Very rough'], [9, 'High'], [14, 'Very high'], [Infinity, 'Phenomenal']];
-  const seaWord = m => SEA_WORDS.find(([top]) => m < top)[1];
+  const seaLevel = m => SEA_WORDS.findIndex(([top]) => m < top);
+  const seaWord = m => SEA_WORDS[seaLevel(m)][1];
+  // Light to dark blue by sea state: shows when it builds, without red/green verdicts
+  const SEA_BLUES = ['#E3F3FC', '#CBE8F9', '#9BD1F1', '#5DB0E2', '#2584C2', '#12589A', '#0A3568', '#061D3D', '#000814'];
+  const seaColour = m => SEA_BLUES[seaLevel(m)];
+  const uvWord = v => v < 3 ? 'Low' : v < 6 ? 'Moderate' : v < 8 ? 'High' : v < 11 ? 'Very high' : 'Extreme';
   const dayName = (key, opts) => new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', ...opts });
 
   function renderSea() {
@@ -325,7 +330,7 @@
     if (!days.length) { sea = null; $('sea-empty').textContent = 'Wave forecast not available yet.'; return; }
     // One scale for all days, so a big day looks big next to a small one
     const top = 2 * Math.max(...days.map(d => d.peak.hs));
-    sea = { days, today, scale: [6, 8, 12, 16, 20].find(s => s >= top) || Math.ceil(top / 10) * 10 };
+    sea = { days, today, scale: [8, 12, 16, 20].find(s => s >= top) || Math.ceil(top / 10) * 10 };
 
     if (!days.some(d => d.key === seaPick.day)) { seaPick.day = null; seaPick.hour = null; }
     const chosen = seaPick.day || days[0].key;
@@ -338,6 +343,14 @@
       const box = el('span');
       box.append(el('b', null, d.key === today ? 'Today' : dayName(d.key, { weekday: 'short', day: 'numeric' })),
         el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])), el('span', 'sea-day-max', `${fmt(d.peak.hs, 1)} m`));
+      // Morning and afternoon at a glance, each at its biggest
+      const halves = el('span', 'sea-halves');
+      [d.hours.filter(x => x.hour < 12), d.hours.filter(x => x.hour >= 12)].forEach(half => {
+        const bar = el('i');
+        if (half.length) bar.style.backgroundColor = seaColour(Math.max(...half.map(x => x.hs)));
+        halves.append(bar);
+      });
+      box.append(halves);
       label.append(input, box);
       return label;
     }));
@@ -357,6 +370,12 @@
     seaRange.max = day.hours.length - 1;
     seaRange.value = pos;
     seaRange.setAttribute('aria-valuetext', `${clock}, waves ${fmt(hs, 1)} metres`);
+    $('sea-bar').replaceChildren(...day.hours.map(x => {
+      const seg = el('i');
+      seg.style.backgroundColor = seaColour(x.hs);
+      return seg;
+    }));
+    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
     $('sea-prev').disabled = pos === 0;
     $('sea-next').disabled = pos === day.hours.length - 1;
     $('sea-hour').textContent = `${day.key === sea.today ? 'Today' : dayName(day.key, { weekday: 'long' })} ${clock}`;
@@ -371,7 +390,9 @@
       tile('Waves', `${fmt(hs, 1)} m ${compass(m.wave_direction?.[j])}`, `${fmt(period)} s period`),
       tile('Swell part', `${fmt(m.swell_wave_height[j], 1)} m ${compass(m.swell_wave_direction[j])}`, `${fmt(m.swell_wave_period[j])} s period`),
       tile('Tide', Tide.height(ms + 1800000) > Tide.height(ms) ? '↑ Rising' : '↓ Falling',
-        Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)));
+        Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
+      tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
+      tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
     drawWave(hs, max, period, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }

@@ -49,6 +49,7 @@ const forecast = {
   current: { wind_speed_10m: 16, wind_direction_10m: 22, wind_gusts_10m: 24, temperature_2m: 23 },
   hourly: { time: hours, wind_speed_10m: hours.map((_, i) => Math.round(wave(i, 18, 7, 24))), wind_direction_10m: hours.map((_, i) => (20 + i * 4) % 360),
             wind_gusts_10m: hours.map((_, i) => Math.round(wave(i, 25, 8, 24))), precipitation: hours.map((_, i) => i % 9 === 4 ? 0.8 : 0),
+            uv_index: hours.map(t => Math.max(0, Math.round(11 * Math.sin((+t.slice(11, 13) - 6) * Math.PI / 13)))),
             temperature_2m: hours.map((_, i) => Math.round(wave(i, 22, 3, 24))), weather_code: hours.map((_, i) => [1, 2, 3, 61, 3, 2][i % 6]) }
 };
 const marine = {

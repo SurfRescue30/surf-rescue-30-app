@@ -66,7 +66,7 @@ const forecastFixture = {
   current: { wind_speed_10m: 14, wind_direction_10m: 22, wind_gusts_10m: 20, temperature_2m: 22 },
   hourly: { time: hours, wind_speed_10m: hours.map((_, i) => i === 6 ? 28 : 15), wind_direction_10m: hours.map(() => 22),
             wind_gusts_10m: hours.map(() => 22), precipitation: hours.map((_, i) => i === 8 ? 1.2 : 0),
-            temperature_2m: hours.map(() => 22), weather_code: hours.map((_, i) => i % 3 === 0 ? 0 : 3),
+            uv_index: hours.map(() => 11), temperature_2m: hours.map(() => 22), weather_code: hours.map((_, i) => i % 3 === 0 ? 0 : 3),
             // night from 19:00 to 06:00 local
             is_day: hours.map(t => { const hr = +t.slice(11, 13); return hr >= 6 && hr < 19 ? 1 : 0; }) }
 };
@@ -482,6 +482,9 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
+  assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
+  assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
+  assert((await page.textContent('#panel-info')).includes('7.6 m Noosa Cat'), 'boat length should match the Info tab');
   await page.click('.sea-day:nth-child(2)');
   assert(/08:00$/.test(await page.textContent('#sea-hour')), 'next day does not open at 08:00');
   assert(!(await page.isVisible('#sea-warning')), "today's warning shown on tomorrow");
@@ -493,7 +496,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], .sea-day', els => els.filter(e => e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
-  assert(/0\.7 times the length of our 4\.5 m boat/.test(text), 'boat comparison');
+  assert(/0\.4 times the length of our 7\.6 m boat/.test(text), 'boat comparison');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
   const rainHour = +hours[8].slice(11, 13), sameDay = hours[8].slice(0, 10) === hours[2].slice(0, 10);
