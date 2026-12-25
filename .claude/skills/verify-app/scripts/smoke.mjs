@@ -500,7 +500,12 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], .sea-day', els => els.filter(e => e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
-  assert(/0\.4 times the length of our 7\.6 m boat/.test(text), 'boat comparison');
+  assert(/average wave is about 1\.0 m/.test(text) && /Wind from the \w+ at \d+ kn/.test(text), 'average wave or wind missing');
+  const pic = await page.textContent('#sea-scene');
+  assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
+  await page.click('#sea-speed');
+  assert(/2×/.test(await page.textContent('#sea-speed')), 'speed button');
+  await page.click('#sea-speed');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
   const rainHour = +hours[8].slice(11, 13), sameDay = hours[8].slice(0, 10) === hours[2].slice(0, 10);
@@ -539,6 +544,24 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   }, { day, n: cases.length });
   cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
   assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Worse than/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
+
+  // Which ramp: low tide or big waves rule Malabar out; otherwise it's the shorter run
+  const ramps = await p.evaluate(() => {
+    const range = document.getElementById('sea-range'), real = Tide.height;
+    const see = (i, tide) => {
+      Tide.height = () => tide;
+      range.value = i; range.dispatchEvent(new Event('input'));
+      return document.getElementById('sea-ramps').textContent + ' ' + document.getElementById('sea-launch-text').textContent;
+    };
+    const out = [see(6, 1.4), see(6, 0.3), see(2, 1.4), see(3, 1.4)];
+    Tide.height = real;
+    return out;
+  });
+  assert(/Malabar: ✓ OK.*Malabar looks fine/.test(ramps[0]), ramps[0]);
+  assert(/Malabar: ✕ No.*Use Botany.*tide is too low \(0\.3 m\)/.test(ramps[1]), ramps[1]);
+  assert(/Malabar: ✕ No.*Use Botany.*3\.4 m roll into Long Bay/.test(ramps[2]), ramps[2]);
+  assert(/Not a time to launch.*Botany is the safer ramp/.test(ramps[3]), ramps[3]);
+  assert(/starting guess/.test(await p.textContent('#sea-launch-note')), 'ramp limits must say they are a guess');
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');

@@ -169,11 +169,13 @@
         <div id="sea-body" hidden>
           <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
           <div class="bom-warning" id="sea-warning" hidden></div>
-          <svg id="sea-scene" viewBox="0 0 360 190" role="img"></svg>
+          <div class="sea-view">
+            <svg id="sea-scene" viewBox="0 0 360 190" role="img"></svg>
+            <button type="button" id="sea-speed" aria-label="Playing at real speed. Tap for double speed">▶▶ 1×</button>
+          </div>
           <div class="sea-head"><span id="sea-rating" class="sea-rating"></span> <span class="sea-state" id="sea-state"></span></div>
           <p id="sea-why"></p>
-          <p><strong>The ride:</strong> <span id="sea-ride"></span></p>
-          <p id="sea-text"></p>
+          <p><strong>Off Malabar:</strong> <span id="sea-ride"></span> <span id="sea-text"></span></p>
           <div class="sea-time">
             <button type="button" id="sea-prev" aria-label="One hour earlier">‹</button>
             <div class="sea-slide">
@@ -183,6 +185,12 @@
               <div class="sea-hours" id="sea-hours" aria-hidden="true"></div>
             </div>
             <button type="button" id="sea-next" aria-label="One hour later">›</button>
+          </div>
+          <div class="sea-launch" id="sea-launch">
+            <h3>Where to launch</h3>
+            <div class="sea-ramps" id="sea-ramps"></div>
+            <p id="sea-launch-text"></p>
+            <p class="muted small" id="sea-launch-note"></p>
           </div>
           <div class="tiles" id="sea-tiles"></div>
           <div id="sea-bom"></div>

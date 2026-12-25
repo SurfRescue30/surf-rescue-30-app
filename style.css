@@ -1457,18 +1457,35 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .sea-day-max { font-weight: 800; }
 .sea-day input:checked + span { background-color: var(--navy); color: var(--yellow); }
 .sea-day input:focus-visible + span { outline: 3px solid #0055AA; outline-offset: -5px; }
-#sea-scene { display: block; width: 100%; max-width: 560px; margin: 0 auto 0.4rem; border-radius: 8px; }
 .s-sky { fill: #D3EBFA; }
 .is-grey .s-sky { fill: #CDD5DD; }
 .is-night .s-sky { fill: #0B1F3A; }
-.s-grid { stroke: #003366; stroke-opacity: 0.25; stroke-width: 1; }
-.is-night .s-grid { stroke: #FFFFFF; }
-.s-water { fill: #0B6FAE; }
-.s-tick { font-size: 11px; font-weight: 700; fill: var(--navy); stroke: #FFFFFF; stroke-width: 3; paint-order: stroke; }
-.s-max { stroke: var(--red); stroke-width: 2.5; stroke-dasharray: 7 5; }
-.is-night .s-max { stroke: var(--yellow); }
-.s-tag { fill: var(--navy); stroke: #FFFFFF; stroke-width: 1; }
-.s-tag-text { font-size: 13px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; }
+.sea-view { position: relative; max-width: 560px; margin: 0 auto 0.4rem; }
+#sea-scene { display: block; width: 100%; border-radius: 8px; }
+#sea-speed {
+  position: absolute; left: 6px; bottom: 6px; min-width: 64px; min-height: 48px; padding: 0 0.6rem;
+  background-color: var(--white); color: var(--navy); border: 2px solid var(--navy); border-radius: 8px;
+  font: inherit; font-weight: 800;
+}
+.s-water-top { stop-color: #1583C6; }
+.s-water-deep { stop-color: #05426E; }
+.is-night .s-water-top { stop-color: #0F4A75; }
+.is-night .s-water-deep { stop-color: #04182B; }
+.s-tag { fill: var(--navy); fill-opacity: 0.9; }
+.is-night .s-tag { stroke: #8FB4CC; stroke-width: 0.8; }
+.s-tag-text { font-size: 11px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+.s-tag-text.s-left { text-anchor: start; }
+.s-bar { fill: none; stroke: #FFFFFF; stroke-width: 1.8; filter: drop-shadow(0 0 1px #003366) drop-shadow(0 0 1px #003366); }
+.s-bar-avg { stroke: var(--yellow); stroke-width: 5; }
+.s-dial { fill: none; stroke: #FFFFFF; stroke-width: 1.3; }
+.s-arrow { fill: var(--yellow); }
+.s-light-white { fill: #FFFFFF; }
+.s-light-green { fill: #2BFF88; }
+.sea-launch { background-color: var(--white); border-radius: 8px; padding: 0.7rem 0.8rem; margin: 0.6rem 0; }
+.sea-launch h3 { margin: 0 0 0.4rem; }
+.sea-launch p { margin: 0.4rem 0 0; }
+.sea-ramps { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.sea-ramps .sea-rating { font-size: 1rem; }
 .s-boat-hull { fill: #FFFFFF; stroke: var(--navy); stroke-width: 1; }
 .s-boat-yellow { fill: #FFD700; stroke: var(--navy); stroke-width: 0.8; stroke-linejoin: round; }
 .s-boat-black { fill: #16191D; }
@@ -1499,7 +1516,6 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .sea-slide input { display: block; width: 100%; height: 48px; margin: 0; accent-color: var(--navy); }
 .is-storm .s-sky { fill: #A3AFBB; }
 .is-storm .s-cloud { fill: #66727F; }
-.is-night .s-water { fill: #0A3F66; }
 .s-flash { fill: #FFFFFF; }
 .s-foam { fill: none; stroke: #FFFFFF; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .s-spray { fill: #FFFFFF; }
