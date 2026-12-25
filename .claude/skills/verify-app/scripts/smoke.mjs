@@ -542,6 +542,23 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   await c.close();
 });
 
+await check('coastal boating forecast: the sea moves, breaks in wind, and stops when off screen', async () => {
+  const svg = page.locator('#sea-scene'), water = () => page.getAttribute('#sea-scene .s-water', 'd');
+  await svg.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const a = await water(), boatA = await page.getAttribute('.s-boat', 'transform');
+  await page.waitForTimeout(600);
+  assert(a !== await water() && boatA !== await page.getAttribute('.s-boat', 'transform'), 'sea or boat not moving');
+  assert(!/NaN|undefined/.test(a + boatA), 'bad path');
+  assert((await page.getAttribute('.s-foam', 'd')).length > 0, 'no whitecaps in 15 kn');
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const b = await water();
+  await page.waitForTimeout(400);
+  assert(b === await water(), 'still drawing while off screen');
+  await page.evaluate(() => scrollTo(0, 0));
+});
+
 await check('coastal boating forecast: older saved data without wave heights says so', async () => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const { wave_height, ...old } = marineFixture.hourly;

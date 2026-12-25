@@ -426,7 +426,7 @@
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
     $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A BOM strong wind warning makes the day at least yellow, a gale warning red. From WA Transport, NSW Maritime and BOM guides, at the upper end for an experienced crew. The skipper decides.`;
-    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
+    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, swell: m.swell_wave_height[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
 
@@ -438,8 +438,14 @@
       if (!night) art += '<circle class="s-sun" cx="250" cy="30" r="15"/>';
       else if (moon) art += '<circle class="s-moon" cx="250" cy="30" r="12"/>';
     }
-    if (code >= 2) art += cloud(80, 14, 0.9) + cloud(225, 10, 1.1);
-    if (code >= 3) art += cloud(150, 6, 1.2) + cloud(20, 6, 1) + cloud(290, 20, 0.9);
+    let clouds = '';
+    if (code >= 2) clouds += cloud(80, 14, 0.9) + cloud(225, 10, 1.1);
+    if (code >= 3) clouds += cloud(150, 6, 1.2) + cloud(20, 6, 1) + cloud(290, 20, 0.9);
+    if (clouds) {
+      // Drift with the wind (from the right, like the rain and the waves)
+      const secs = Math.round(Math.max(25, Math.min(120, 900 / Math.max(kn, 1))));
+      art += `<g>${still ? '' : `<animateTransform attributeName="transform" type="translate" values="0 0;-400 0" dur="${secs}s" repeatCount="indefinite"/>`}${clouds}<g transform="translate(400 0)">${clouds}</g></g>`;
+    }
     if (code >= 95) art += '<path class="s-bolt" d="M196 40L180 66H192L184 90L210 58H197L206 40Z"/>';
     if (rain > 0 || code >= 51) {
       // More drops for heavier rain; repeated above so the fall loops cleanly
@@ -472,40 +478,113 @@
     '<path class="s-boat-strake" d="M4 -17H70Q88 -17 99 -21M4 -4H84"/>' +
     '<text class="s-boat-name" x="20" y="-19">SURF RESCUE</text>';
 
-  // One wavelength fills the picture and passes in the real wave period, with
-  // our boat riding it, upside down when the hour is rated dangerous. Heights and boat share the metre scale; the distance
-  // between crests doesn't (real ones are 100 m or more apart).
+  // The moving sea. The surface is the hour's own mix: one long swell plus
+  // shorter wind waves (what's left of the total once the swell is taken out)
+  // and a fine chop that grows with the wind. So a clean swell rolls smoothly
+  // and a gale is lumpy. Heights and the boat share the metre scale; distances
+  // between crests don't (real ones are 100 m or more apart).
+  // Everything comes from the right: a head sea, with the rain and cloud.
+  const SCENE_W = 360, SCENE_FLOOR = 172;
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  function drawWave(hs, max, period, capsized, sky) {
-    const W = 360, FLOOR = 172, unit = 150 / sea.scale, y = metres => FLOOR - metres * unit;
-    const at = x => hs * ((1 + Math.cos(x / W * 2 * Math.PI)) / 2) ** 1.5; // height along the wave; crest at 0
-    let water = '';
-    for (let x = 0; x <= 2 * W; x += 8) water += `${x ? 'L' : 'M'}${x} ${y(at(x)).toFixed(1)}`;
-    const ticks = [0.25, 0.5, 0.75, 1].map(f => f * sea.scale);
+  let scene = null, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
 
-    // The wave slides right one wavelength; the boat stays mid-picture and
-    // takes the height and slope passing under it
-    const still = calmMotion.matches, dur = (period > 0 ? period : 8).toFixed(1), STEPS = 36;
-    const under = n => W / 2 - W * n / STEPS;
-    const steps = Array.from({ length: STEPS + 1 }, (_, n) => under(n));
-    const tilt = x => Math.max(-25, Math.min(25, Math.atan2(y(at(x + 10)) - y(at(x - 10)), 20) * 180 / Math.PI));
-    const anim = (type, values) => still ? '' :
-      `<animateTransform attributeName="transform" type="${type}" values="${values}" dur="${dur}s" repeatCount="indefinite"/>`;
-    const L = APP_CONFIG.boat.length * unit;
-    const boat = `<g transform="translate(${W / 2} ${y(hs).toFixed(1)})">${anim('translate', steps.map(x => `${W / 2} ${y(at(x)).toFixed(1)}`).join(';'))}` +
-      `<g>${anim('rotate', steps.map(x => tilt(x).toFixed(1)).join(';'))}<g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">` +
-      BOAT_ART + '</g></g></g>';
+  function drawWave(hs, max, period, capsized, sky) {
+    const W = SCENE_W, unit = 150 / sea.scale, y = metres => SCENE_FLOOR - metres * unit;
+    const ticks = [0.25, 0.5, 0.75, 1].map(f => f * sea.scale);
+    const swell = Math.min(sky.swell || 0, hs), windSea = Math.sqrt(Math.max(0, hs * hs - swell * swell));
+    const T = period > 0 ? period : 8;
+    // Peaky crests, flat troughs, averaging about zero
+    const crest = turns => 2 * ((1 + Math.cos(turns * 2 * Math.PI)) / 2) ** 1.5 - 0.85;
+    const chop = Math.min(0.25, sky.wind * 0.008);
+    const surface = (x, t) => Math.min(186, y(hs / 2 +
+      swell / 2 * crest(x / 360 + t / T) +
+      windSea / 2 * (0.65 * crest(x / 150 + t / (T * 0.62) + 0.3) + 0.5 * crest(x / 88 + t / (T * 0.45) + 0.6)) +
+      chop / 2 * Math.cos((x / 31 + t / 1.3) * 2 * Math.PI)));
 
     // Numbers only from here down: nothing from the network goes in as text
-    seaScene.setAttribute('class', sky.night ? 'is-night' : sky.code >= 3 ? 'is-grey' : '');
+    const L = APP_CONFIG.boat.length * unit, stormy = sky.code >= 95 || sky.rain >= 2;
+    seaScene.setAttribute('class', sky.night ? 'is-night' : stormy ? 'is-grey is-storm' : sky.code >= 3 ? 'is-grey' : '');
     seaScene.setAttribute('aria-label', `Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}`);
-    seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, still)}` +
-      ticks.map(t => `<path class="s-grid" d="M0 ${y(t)}H${W}"/>`).join('') + boat +
-      `<g transform="translate(${-W / 2} 0)">${anim('translate', `${-W} 0;0 0`)}<path class="s-water" d="${water}V190H0Z"/></g>` +
+    seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, calmMotion.matches)}<rect class="s-flash" width="${W}" height="190" opacity="0"/>` +
+      ticks.map(t => `<path class="s-grid" d="M0 ${y(t)}H${W}"/>`).join('') +
+      `<g class="s-boat"><g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">${BOAT_ART}</g></g>` +
+      '<path class="s-water"/><path class="s-foam"/><path class="s-spray"/>' +
       ticks.map(t => `<text class="s-tick" x="5" y="${y(t) + 11}">${+t.toFixed(1)} m</text>`).join('') +
       `<path class="s-max" d="M44 ${y(max).toFixed(1)}H${W}"/>` +
-      `<g transform="translate(${W - 96} ${Math.min(y(max) + 5, FLOOR - 16).toFixed(1)})"><rect class="s-tag" width="90" height="22" rx="5"/><text class="s-tag-text" x="45" y="16">Max ${fmt(max, 1)} m</text></g>`;
+      `<g transform="translate(${W - 96} ${Math.min(y(max) + 5, SCENE_FLOOR - 16).toFixed(1)})"><rect class="s-tag" width="90" height="22" rx="5"/><text class="s-tag-text" x="45" y="16">Max ${fmt(max, 1)} m</text></g>`;
+    const part = c => seaScene.querySelector(c);
+    scene = {
+      surface, L, y, hs, storm: sky.code >= 95,
+      // Whitecaps start around 11 kn (Beaufort 4); spray around 20 kn or in big wind waves
+      foam: sky.wind >= 11 || windSea >= 1.5, spray: sky.wind >= 20 || windSea >= 2,
+      boat: part('.s-boat'), water: part('.s-water'), foamEl: part('.s-foam'), sprayEl: part('.s-spray'),
+      bolt: part('.s-bolt'), flash: part('.s-flash')
+    };
+    drawFrame(performance.now() / 1000);
+    runScene();
   }
+
+  function drawFrame(t) {
+    const { surface, L, y, hs } = scene, STEP = 6, ys = [];
+    for (let x = -STEP; x <= SCENE_W + STEP; x += STEP) ys.push(surface(x, t));
+    const px = n => (n - 1) * STEP, dot = (x, v, r) => `M${(x - r).toFixed(1)} ${v.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+    scene.water.setAttribute('d', ys.map((v, n) => `${n ? 'L' : 'M'}${px(n)} ${v.toFixed(1)}`).join('') + 'V190H-6Z');
+
+    // Boat: sits on the water under its hull and tilts with it
+    const cx = SCENE_W / 2, half = L * 0.4;
+    const aft = surface(cx - half, t), bow = surface(cx + half, t), mid = (aft + bow + surface(cx, t) * 2) / 4;
+    const tilt = Math.max(-28, Math.min(28, Math.atan2(bow - aft, 2 * half) * 180 / Math.PI));
+    scene.boat.setAttribute('transform', `translate(${cx} ${mid.toFixed(1)}) rotate(${tilt.toFixed(1)})`);
+
+    let foam = '', spray = '';
+    if (scene.foam) {
+      for (let n = 2; n < ys.length - 2; n++) {
+        // A crest standing above the average level breaks, down its front (left) face
+        if (ys[n] <= ys[n - 1] && ys[n] < ys[n + 1] && ys[n] < y(hs * 0.62)) {
+          foam += [-2, -1, 0, 1].map((k, i) => `${i ? 'L' : 'M'}${px(n + k)} ${(ys[n + k] + 1).toFixed(1)}`).join('');
+          if (scene.spray) for (let k = 0; k < 4; k++) {
+            const p = (t * 1.1 + k / 4 + n * 0.13) % 1;
+            spray += dot(px(n) - 4 - p * 20, ys[n] - 14 * p + 15 * p * p - k * 1.5, 1.9);
+          }
+        }
+      }
+    }
+    // Bow slap: when the water rises fast at the bow it throws spray back over
+    const slap = (surface(cx + half, t - 0.15) - bow) / 0.15;
+    if (scene.spray && slap > 6) for (let k = 0; k < 7; k++) {
+      const p = (t * 1.6 + k / 7) % 1, up = Math.min(26, slap);
+      spray += dot(cx + L * 0.46 - p * (12 + k * 3), bow - up * 4 * p * (1 - p) * (0.6 + k * 0.08) - 3, 2.2);
+    }
+    scene.foamEl.setAttribute('d', foam);
+    scene.sprayEl.setAttribute('d', spray);
+
+    // One brief flash every 7 s: well under the 3 a second that can trigger seizures
+    if (scene.storm) {
+      const c = calmMotion.matches ? 0.2 : t % 7;
+      scene.bolt.setAttribute('opacity', c < 0.35 ? 1 : 0);
+      scene.flash.setAttribute('opacity', c < 0.12 ? 0.35 : 0);
+    }
+  }
+
+  // About 30 frames a second, and only while the picture is on screen, to spare
+  // the battery. With Reduce Motion on it stays a still picture.
+  function runScene() {
+    if (sceneRaf || !scene || !sceneVisible || calmMotion.matches) return;
+    const tick = now => {
+      if (!sceneVisible || calmMotion.matches) { sceneRaf = 0; return; }
+      sceneRaf = requestAnimationFrame(tick);
+      if (now - sceneLast < 30) return;
+      sceneLast = now;
+      drawFrame(now / 1000);
+    };
+    sceneRaf = requestAnimationFrame(tick);
+  }
+  const showScene = on => {
+    sceneVisible = on;
+    if (on) { seaScene.unpauseAnimations?.(); runScene(); } else seaScene.pauseAnimations?.();
+  };
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => showScene(es[es.length - 1].isIntersecting)).observe(seaScene);
+  else showScene(true);
 
   // BOM's Sydney Coast forecast for a day, if it covers that day
   function bomDay(key) {
