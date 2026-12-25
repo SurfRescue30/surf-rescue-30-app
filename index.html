@@ -170,7 +170,8 @@
           <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
           <div class="bom-warning" id="sea-warning" hidden></div>
           <svg id="sea-scene" viewBox="0 0 360 190" role="img"></svg>
-          <p class="sea-state" id="sea-state"></p>
+          <div class="sea-head"><span id="sea-rating" class="sea-rating"></span> <span class="sea-state" id="sea-state"></span></div>
+          <p id="sea-why"></p>
           <p id="sea-text"></p>
           <div class="sea-time">
             <button type="button" id="sea-prev" aria-label="One hour earlier">‹</button>
@@ -182,10 +183,10 @@
             </div>
             <button type="button" id="sea-next" aria-label="One hour later">›</button>
           </div>
-          <p class="sea-key" aria-hidden="true">Waves <span class="sea-key-bar"></span> darker is bigger</p>
           <div class="tiles" id="sea-tiles"></div>
           <div id="sea-bom"></div>
           <p class="muted small">Model forecast for just off Malabar; expect bigger seas further out. "Waves" is wind waves and swell together. The maximum is about twice that: an occasional single wave.</p>
+          <p class="muted small"><strong>The colours are a guide only.</strong> The limits come from what Deckee rates for a 4.5 m boat and have not been set for ours. The skipper decides.</p>
         </div>
       </div>
 

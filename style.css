@@ -1507,5 +1507,14 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .sea-bar i, .sea-hours span { flex: 1 1 0; min-width: 0; }
 .sea-hours { display: flex; font-size: 0.72rem; font-weight: 700; margin-top: -0.5rem; }
 .sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
-.sea-key { font-size: 0.75rem; font-weight: 600; margin-bottom: 0.5rem; }
-.sea-key-bar { display: inline-block; width: 70px; height: 10px; margin: 0 0.25rem; border: 1px solid var(--navy); border-radius: 3px; background: linear-gradient(90deg, #E3F3FC, #5DB0E2, #061D3D); }
+.sea-bar { align-items: flex-end; background-color: var(--white); }
+/* Height as well as colour, so it reads in glare and for colour-blind crew */
+.rate-ok     { background-color: var(--green);  color: var(--white); }
+.rate-risky  { background-color: var(--yellow); color: var(--navy); }
+.rate-danger { background-color: var(--red);    color: var(--white); }
+.sea-bar .rate-ok { height: 40%; }
+.sea-bar .rate-risky { height: 70%; }
+.sea-bar .rate-danger { height: 100%; }
+.sea-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
+.sea-rating { font-size: 1.2rem; font-weight: 900; padding: 0.2rem 0.7rem; border-radius: 8px; border: 2px solid var(--navy); }
+#sea-why { font-weight: 800; }

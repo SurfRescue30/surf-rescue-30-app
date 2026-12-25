@@ -481,6 +481,8 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const text = await page.textContent('#sea-text');
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /waves around 1\.6 m/.test(await page.textContent('#sea-why')), 'rating at 1.6 m');
+  assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when only risky');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
   assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
   assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
@@ -507,6 +509,31 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   await page.click('#sea-next');
   assert(await page.locator('#sea-scene .s-rain').count() === 0, 'rain drawn in a dry hour');
   await page.click('.sea-day:nth-child(1)');
+});
+
+await check('coastal boating forecast: green, yellow and red at the limits, and the boat flips on red', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Australia/Sydney' });
+  // Tomorrow, hour by hour: [waves m, wind kn, rating]
+  const day = hours.find(t => t.slice(0, 10) > hours[2].slice(0, 10)).slice(0, 10);
+  const cases = [[0.94, 10, 'Manageable'], [0.96, 10, 'Risky'], [1.6, 10, 'Risky'], [1.7, 10, 'Dangerous'], [0.5, 17, 'Risky'], [0.5, 26, 'Dangerous'], [0.5, 16, 'Manageable']];
+  const at = t => t.slice(0, 10) === day ? cases[+t.slice(11, 13)] : null;
+  const wx = { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: hours.map(t => at(t)?.[1] ?? 10) } };
+  const sea = { hourly: { ...marineFixture.hourly, wave_height: hours.map(t => at(t)?.[0] ?? 0.5) } };
+  await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx, sea } } }));
+  const p = await c.newPage();
+  await p.goto(page.url());
+  await p.waitForSelector('.sea-day', { state: 'attached' });
+  const got = await p.evaluate(({ day, n }) => {
+    document.querySelector(`.sea-day input[value="${day}"]`).click();
+    const range = document.getElementById('sea-range');
+    return Array.from({ length: n }, (_, i) => {
+      range.value = i; range.dispatchEvent(new Event('input'));
+      return [document.getElementById('sea-rating').textContent.slice(2), !!document.querySelector('.s-capsized')];
+    });
+  }, { day, n: cases.length });
+  cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
+  await c.close();
 });
 
 await check('coastal boating forecast: older saved data without wave heights says so', async () => {

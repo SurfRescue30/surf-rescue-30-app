@@ -5,7 +5,7 @@
    - Model forecast from Open-Meteo (free, no key): now tiles, tide estimate
      and a 24-hour strip.
    - Coastal boating forecast: 5 days, hour by hour, with a moving wave drawn
-     to a metre scale. Describes the sea; never says go or don't go.
+     to a metre scale, rated green/yellow/red by the limits in config.js.
    - Sun, first and last light and the moon (moon.js) calculated on the device.
      Night hours in the strip are shaded, with the moon (or a dark sky) in place of the sun.
    - Live maps: Windy (wind, waves) and RainViewer (radar, auto-plays).
@@ -307,9 +307,16 @@
     [6, 'Very rough'], [9, 'High'], [14, 'Very high'], [Infinity, 'Phenomenal']];
   const seaLevel = m => SEA_WORDS.findIndex(([top]) => m < top);
   const seaWord = m => SEA_WORDS[seaLevel(m)][1];
-  // Light to dark blue by sea state: shows when it builds, without red/green verdicts
-  const SEA_BLUES = ['#E3F3FC', '#CBE8F9', '#9BD1F1', '#5DB0E2', '#2584C2', '#12589A', '#0A3568', '#061D3D', '#000814'];
-  const seaColour = m => SEA_BLUES[seaLevel(m)];
+  // Green / yellow / red from the limits in config.js, worse of waves and wind.
+  // Compared as displayed (1 decimal, whole knots) so the number and colour agree
+  const RATINGS = [{ id: 'ok', word: 'Manageable', icon: '✓' }, { id: 'risky', word: 'Risky', icon: '!' }, { id: 'danger', word: 'Dangerous', icon: '✕' }];
+  function seaRating(hs, kn) {
+    const { risky, dangerous } = APP_CONFIG.seaLimits;
+    const waves = +hs.toFixed(1), wnd = Math.round(kn || 0);
+    const over = l => [waves >= l.waves && 'waves', wnd >= l.wind && 'wind'].filter(Boolean);
+    const red = over(dangerous), yellow = over(risky);
+    return red.length ? { level: 2, why: red } : { level: yellow.length ? 1 : 0, why: yellow };
+  }
   const uvWord = v => v < 3 ? 'Low' : v < 6 ? 'Moderate' : v < 8 ? 'High' : v < 11 ? 'Very high' : 'Extreme';
   const dayName = (key, opts) => new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', ...opts });
 
@@ -322,7 +329,7 @@
       const j = seaAt.get(t), key = t.slice(0, 10);
       if (key < today || m.wave_height?.[j] == null) return;
       if (!byDay.has(key)) byDay.set(key, []);
-      byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j] });
+      byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i]) });
     });
     const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: hours.reduce((a, b) => b.hs > a.hs ? b : a) }));
     $('sea-body').hidden = !days.length;
@@ -343,11 +350,11 @@
       const box = el('span');
       box.append(el('b', null, d.key === today ? 'Today' : dayName(d.key, { weekday: 'short', day: 'numeric' })),
         el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])), el('span', 'sea-day-max', `${fmt(d.peak.hs, 1)} m`));
-      // Morning and afternoon at a glance, each at its biggest
+      // Morning and afternoon at a glance, each at its worst
       const halves = el('span', 'sea-halves');
       [d.hours.filter(x => x.hour < 12), d.hours.filter(x => x.hour >= 12)].forEach(half => {
         const bar = el('i');
-        if (half.length) bar.style.backgroundColor = seaColour(Math.max(...half.map(x => x.hs)));
+        if (half.length) bar.className = `rate-${RATINGS[Math.max(...half.map(x => x.level))].id}`;
         halves.append(bar);
       });
       box.append(halves);
@@ -364,22 +371,27 @@
     const day = sea.days.find(d => d.key === seaPick.day) || sea.days[0];
     const want = seaPick.hour ?? (day.key === sea.today ? +sydneyKey(new Date()).slice(11, 13) : 8);
     const pos = day.hours.reduce((best, x, n) => Math.abs(x.hour - want) < Math.abs(day.hours[best].hour - want) ? n : best, 0);
-    const { i, j, hs } = day.hours[pos];
+    const { i, j, hs, level, why } = day.hours[pos];
     const max = hs * 2, clock = h.time[i].slice(11, 16), period = m.wave_period?.[j];
 
     seaRange.max = day.hours.length - 1;
     seaRange.value = pos;
-    seaRange.setAttribute('aria-valuetext', `${clock}, waves ${fmt(hs, 1)} metres`);
+    seaRange.setAttribute('aria-valuetext', `${clock}, ${RATINGS[level].word}, waves ${fmt(hs, 1)} metres`);
     $('sea-bar').replaceChildren(...day.hours.map(x => {
-      const seg = el('i');
-      seg.style.backgroundColor = seaColour(x.hs);
-      return seg;
+      return el('i', `rate-${RATINGS[x.level].id}`);
     }));
     $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
     $('sea-prev').disabled = pos === 0;
     $('sea-next').disabled = pos === day.hours.length - 1;
     $('sea-hour').textContent = `${day.key === sea.today ? 'Today' : dayName(day.key, { weekday: 'long' })} ${clock}`;
     $('sea-state').textContent = `${seaWord(hs)} seas`;
+    const badge = $('sea-rating');
+    badge.className = `sea-rating rate-${RATINGS[level].id}`;
+    badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
+    const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
+    $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
+      : 'Why: ' + why.map(w => w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+        : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
     $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m. ` +
       `The biggest are ${fmt(max / APP_CONFIG.boat.length, 1)} times the length of our ${APP_CONFIG.boat.length} m boat. ` +
       `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
@@ -393,7 +405,7 @@
         Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
-    drawWave(hs, max, period, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
+    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
 
@@ -423,10 +435,10 @@
   }
 
   // One wavelength fills the picture and passes in the real wave period, with
-  // our boat riding it. Heights and boat share the metre scale; the distance
+  // our boat riding it, upside down when the hour is rated dangerous. Heights and boat share the metre scale; the distance
   // between crests doesn't (real ones are 100 m or more apart).
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  function drawWave(hs, max, period, sky) {
+  function drawWave(hs, max, period, capsized, sky) {
     const W = 360, FLOOR = 172, unit = 150 / sea.scale, y = metres => FLOOR - metres * unit;
     const at = x => hs * ((1 + Math.cos(x / W * 2 * Math.PI)) / 2) ** 1.5; // height along the wave; crest at 0
     let water = '';
@@ -443,12 +455,12 @@
       `<animateTransform attributeName="transform" type="${type}" values="${values}" dur="${dur}s" repeatCount="indefinite"/>`;
     const L = APP_CONFIG.boat.length * unit;
     const boat = `<g transform="translate(${W / 2} ${y(hs).toFixed(1)})">${anim('translate', steps.map(x => `${W / 2} ${y(at(x)).toFixed(1)}`).join(';'))}` +
-      `<g>${anim('rotate', steps.map(x => tilt(x).toFixed(1)).join(';'))}<g transform="scale(${(L / 100).toFixed(3)}) translate(-50 0)">` +
+      `<g>${anim('rotate', steps.map(x => tilt(x).toFixed(1)).join(';'))}<g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">` +
       '<path class="s-boat-cabin" d="M34 -14V-34H56L62 -14Z"/><path class="s-boat-hull" d="M2 -15H76Q92 -17 100 -24Q95 -2 76 5H6Z"/><path class="s-boat-tube" d="M2 -13H78Q91 -15 98 -20"/></g></g></g>';
 
     // Numbers only from here down: nothing from the network goes in as text
     seaScene.setAttribute('class', sky.night ? 'is-night' : sky.code >= 3 ? 'is-grey' : '');
-    seaScene.setAttribute('aria-label', `Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat`);
+    seaScene.setAttribute('aria-label', `Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}`);
     seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, still)}` +
       ticks.map(t => `<path class="s-grid" d="M0 ${y(t)}H${W}"/>`).join('') + boat +
       `<g transform="translate(${-W / 2} 0)">${anim('translate', `${-W} 0;0 0`)}<path class="s-water" d="${water}V190H0Z"/></g>` +
