@@ -374,15 +374,15 @@
       const noon = d.hours.find(x => x.hour === 12) || d.hours[d.hours.length - 1];
       const box = el('span');
       box.append(el('b', null, d.key === today ? 'Today' : dayName(d.key, { weekday: 'short', day: 'numeric' })),
-        el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])), el('span', 'sea-day-max', `${fmt(d.peak.hs, 1)} m`));
+        el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])));
       // Morning and afternoon at a glance, each at its worst
       const halves = el('span', 'sea-halves');
-      [['AM', d.hours.filter(x => x.hour < 12)], ['PM', d.hours.filter(x => x.hour >= 12)]].forEach(([name, half]) => {
-        const bar = el('i', null, name);
+      [['morning', d.hours.filter(x => x.hour < 12)], ['afternoon', d.hours.filter(x => x.hour >= 12)]].forEach(([name, half]) => {
+        const bar = el('i');
         if (half.length) {
           const rating = RATINGS[Math.max(...half.map(x => x.level))];
           bar.className = `rate-${rating.id}`;
-          bar.append(el('span', 'visually-hidden', ` ${rating.word}`));
+          bar.append(el('span', 'visually-hidden', ` ${name} ${rating.word}`));
         }
         halves.append(bar);
       });
@@ -412,17 +412,22 @@
     $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
     $('sea-prev').disabled = pos === 0;
     $('sea-next').disabled = pos === day.hours.length - 1;
-    $('sea-hour').textContent = `${day.key === sea.today ? 'Today' : dayName(day.key, { weekday: 'long' })} ${clock}`;
+    $('sea-hour').textContent = clock;
+    // The bar, the clock and the hour labels all line up with the slider's thumb
+    const slide = $('sea-slide'), last = Math.max(1, day.hours.length - 1);
+    slide.style.setProperty('--last', last);
+    slide.style.setProperty('--at', pos / last);
+    slide.dataset.rate = RATINGS[level].id;
     $('sea-state').textContent = `${seaWord(hs)} seas`;
     const badge = $('sea-rating');
     badge.className = `sea-rating rate-${RATINGS[level].id}`;
     badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
-    $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
+    $('sea-why').hidden = !level;
+    $('sea-why').textContent = !level ? ''
       : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
-    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. The average wave is about ${fmt(hs * 0.63, 1)} m. ` +
-      `Wind from the ${compass(h.wind_direction_10m[i])} at ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()}, gusting ${fmt(wind(h.wind_gusts_10m[i]))}. ` +
+    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. ` +
       `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
 
     const ms = sydneyMs(h.time[i]);
@@ -437,7 +442,7 @@
     $('sea-ride').textContent = rideFor(hs);
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
-    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew. The skipper decides.`;
+    $('sea-limits').textContent = `Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
@@ -532,7 +537,7 @@
     // Numbers only from here down: nothing from the network goes in as text
     const L = APP_CONFIG.boat.length * unit, stormy = sky.code >= 95 || sky.rain >= 2;
     seaScene.setAttribute('class', sky.night ? 'is-night' : stormy ? 'is-grey is-storm' : sky.code >= 3 ? 'is-grey' : '');
-    seaScene.setAttribute('aria-label', `Malabar offshore, ${$('sea-hour').textContent}. Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, average ${fmt(hs * 0.63, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}. Wind from the ${compass(sky.dir)} at ${fmt(wind(sky.wind))} ${windLabel()}`);
+    seaScene.setAttribute('aria-label', `Malabar offshore at ${$('sea-hour').textContent}. Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, average ${fmt(hs * 0.63, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}. Wind from the ${compass(sky.dir)} at ${fmt(wind(sky.wind))} ${windLabel()}`);
     seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, calmMotion.matches)}<rect class="s-flash" width="${W}" height="190" opacity="0"/>` +
       `<g class="s-boat"><g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">${BOAT_ART}${sky.night ? '<circle class="s-light-white" cx="46" cy="-50" r="3"/><circle class="s-light-green" cx="95" cy="-29" r="3.5"/>' : ''}</g></g>` +
       '<defs><linearGradient id="sea-deep" x1="0" y1="0" x2="0" y2="1"><stop class="s-water-top" offset="0"/><stop class="s-water-deep" offset="1"/></linearGradient></defs>' +
@@ -640,6 +645,7 @@
     $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
     const box = $('sea-bom');
     box.replaceChildren();
+    $('sea-bom-box').hidden = !p;
     if (!p) return;
     const wrap = el('div', 'bom-period');
     wrap.append(el('div', 'bom-when', `BOM for Sydney Coast, ${p.label}`));

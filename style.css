@@ -1437,35 +1437,47 @@ body.no-scroll { overflow: hidden; }
 html:has(.place-sheet[open]) { overflow: hidden; }
 
 /* ── Coastal boating forecast ── */
-.sea-days { display: flex; gap: 0.35rem; overflow-x: auto; margin-bottom: 0.5rem; }
-.sea-day { flex: 1 0 3.9rem; position: relative; }
+#sea-card { background-color: var(--white); padding: 1.1rem 1rem; border-radius: 14px; }
+#sea-card h2 {
+  margin: 0; padding: 0; border: none;
+  font-size: 1.15rem; text-transform: none; letter-spacing: 0;
+}
+.sea-place { margin: 0.1rem 0 1rem; font-size: 1rem; color: #4A5B70; }
+.sea-days { display: flex; gap: 0.25rem; overflow-x: auto; margin: 0 -0.35rem 1rem; }
+.sea-day { flex: 1 0 4.1rem; position: relative; }
 .sea-day input { position: absolute; opacity: 0; inset: 0; }
 .sea-day > span {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 72px;
-  padding: 0.35rem 0.1rem;
-  background-color: var(--white);
-  border: 2px solid var(--navy);
-  border-radius: 8px;
-  font-size: 0.8rem;
+  min-height: 78px;
+  padding: 0.45rem 0.35rem 0.5rem;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font-size: 0.85rem;
   cursor: pointer;
   touch-action: manipulation;
 }
-.sea-day-sky { font-size: 1.15rem; line-height: 1.3; }
-.sea-day-max { font-weight: 800; }
-.sea-day input:checked + span { background-color: var(--navy); color: var(--yellow); }
+.sea-day-sky { order: -1; font-size: 1.45rem; line-height: 1.25; }
+.sea-day input:checked + span { background-color: #EEF3F8; border-color: var(--navy); }
 .sea-day input:focus-visible + span { outline: 3px solid #0055AA; outline-offset: -5px; }
+/* Morning | afternoon. Thicker is worse, for glare and colour-blind crew */
+.sea-halves { display: flex; align-items: center; gap: 4px; width: 100%; height: 8px; margin-top: 0.4rem; }
+.sea-halves i { flex: 1; border-radius: 4px; height: 4px; }
+.sea-halves .rate-risky { height: 6px; }
+.sea-halves .rate-danger { height: 8px; }
+/* Bright yellow disappears on white in the sun */
+.sea-halves .rate-risky, .sea-bar .rate-risky { background-color: #EFA500; }
 .s-sky { fill: #D3EBFA; }
 .is-grey .s-sky { fill: #CDD5DD; }
 .is-night .s-sky { fill: #0B1F3A; }
-.sea-view { position: relative; max-width: 560px; margin: 0 auto 0.4rem; }
-#sea-scene { display: block; width: 100%; border-radius: 8px; }
+.sea-view { position: relative; max-width: 560px; margin: 0 auto; }
+#sea-scene { display: block; width: 100%; border-radius: 12px; overflow: hidden; }
 #sea-speed {
-  position: absolute; left: 6px; bottom: 6px; min-width: 64px; min-height: 48px; padding: 0 0.6rem;
-  background-color: var(--white); color: var(--navy); border: 2px solid var(--navy); border-radius: 8px;
-  font: inherit; font-weight: 800;
+  position: absolute; left: 10px; bottom: 10px; min-width: 64px; min-height: 48px; padding: 0 0.8rem;
+  background-color: var(--white); color: var(--navy); border: none; border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0, 20, 50, 0.35);
+  font: inherit; font-size: 0.85rem; font-weight: 700;
 }
 .s-water-top { stop-color: #1583C6; }
 .s-water-deep { stop-color: #05426E; }
@@ -1490,25 +1502,50 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .is-night .s-boat-line { stroke: #C9D6E5; }
 .s-boat-strake { fill: none; stroke: #16191D; stroke-width: 1.4; }
 .s-boat-name { font-size: 6px; font-weight: 900; fill: var(--red); letter-spacing: 0.3px; }
-.sea-state { font-size: 1.2rem; font-weight: 900; }
-.sea-time { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+/* One control: the day's colours are the slider's track */
+.sea-time { display: flex; align-items: center; gap: 0.4rem; max-width: 560px; margin: 1rem auto 0; }
 .sea-time button {
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   font-size: 1.6rem;
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1;
-  color: var(--white);
-  background-color: var(--navy);
+  color: var(--navy);
+  background-color: #EEF3F8;
   border: none;
-  border-radius: 8px;
+  border-radius: 50%;
   touch-action: manipulation;
 }
-.sea-time button:disabled { background-color: #6B7A8D; }
-.sea-slide { flex: 1; min-width: 0; text-align: center; }
-.sea-slide output { font-weight: 900; }
-.sea-slide input { display: block; width: 100%; height: 48px; margin: 0; accent-color: var(--navy); }
+.sea-time button:disabled { color: #8794A3; }
+.sea-slide { --thumb: 32px; flex: 1; min-width: 0; position: relative; padding-top: 2rem; }
+.sea-slide output {
+  position: absolute; top: 0; left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
+  transform: translateX(-50%);
+  padding: 0 0.65rem; line-height: 1.65rem; border-radius: 1rem;
+  background-color: var(--navy); color: var(--white); font-size: 0.95rem; font-weight: 800;
+}
+.sea-bar, .sea-hours { display: flex; margin: 0 calc(var(--thumb) / 2 - (100% - var(--thumb)) / var(--last) / 2); }
+.sea-bar { position: absolute; left: 0; right: 0; top: calc(2rem + 15px); height: 18px; align-items: center; }
+.sea-bar i, .sea-hours span { flex: 1 1 0; min-width: 0; }
+.sea-bar .rate-ok { height: 8px; }
+.sea-bar .rate-risky { height: 12px; }
+.sea-bar .rate-danger { height: 18px; }
+.sea-slide input { position: relative; display: block; width: 100%; height: 48px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.sea-slide input::-webkit-slider-runnable-track { height: 48px; background: none; }
+.sea-slide input::-moz-range-track { height: 48px; background: none; }
+.sea-slide input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 32px; height: 32px; margin-top: 8px;
+  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+}
+.sea-slide input::-moz-range-thumb {
+  box-sizing: border-box; width: 32px; height: 32px;
+  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+}
+.sea-slide input:focus-visible { outline: 3px solid #0055AA; outline-offset: 2px; border-radius: 10px; }
+.sea-hours { font-size: 0.8rem; font-weight: 600; color: #4A5B70; }
+.sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
+.sea-hint { margin: 0.2rem 0 0; text-align: center; font-size: 0.85rem; color: #4A5B70; }
 .is-storm .s-sky { fill: #A3AFBB; }
 .is-storm .s-cloud { fill: #66727F; }
 .s-flash { fill: #FFFFFF; }
@@ -1516,32 +1553,38 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .s-spray { fill: #FFFFFF; }
 .s-sun { fill: #FFC400; }
 .s-moon { fill: #F7F0C6; }
-.s-cloud { fill: #FFFFFF; }
+.s-cloud { fill: #FFFFFF; fill-opacity: 0.75; }
 .is-grey .s-cloud { fill: #8794A3; }
 .is-night .s-cloud { fill: #3C5170; }
 .s-bolt { fill: #FFD23F; stroke: var(--navy); stroke-width: 1; }
 .s-rain { fill: none; stroke: #3D6488; stroke-width: 1.6; stroke-linecap: round; }
 .is-night .s-rain { stroke: #A9C6E6; }
-.sea-halves { display: flex; gap: 3px; width: 100%; margin-top: 0.3rem; }
-.sea-halves i { flex: 1; padding: 0.15rem 0; border-radius: 4px; border: 1px solid #4A5B70; font-size: 0.72rem; font-weight: 800; font-style: normal; line-height: 1.2; text-align: center; }
-.sea-day input:checked + span .sea-halves i { border-color: var(--white); }
-/* The bar and hour labels line up with the slider thumb (about 24px wide) */
-.sea-bar { display: flex; height: 18px; margin-top: 0.3rem; border: 1px solid var(--navy); border-radius: 5px; overflow: hidden; }
-.sea-bar i, .sea-hours span { flex: 1 1 0; min-width: 0; }
-.sea-hours { display: flex; font-size: 0.72rem; font-weight: 700; margin-top: -0.5rem; }
-.sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
-.sea-bar { align-items: flex-end; background-color: var(--white); }
-/* Height as well as colour, so it reads in glare and for colour-blind crew */
 .rate-ok     { background-color: var(--green);  color: var(--white); }
 .rate-risky  { background-color: var(--yellow); color: var(--navy); }
 .rate-danger { background-color: var(--red);    color: var(--white); }
-.sea-bar .rate-ok { height: 40%; }
-.sea-bar .rate-risky { height: 70%; }
-.sea-bar .rate-danger { height: 100%; }
-.sea-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; }
-.sea-rating { font-size: 1.2rem; font-weight: 900; padding: 0.2rem 0.7rem; border-radius: 8px; border: 2px solid var(--navy); }
-#sea-why { font-weight: 800; }
-.sea-place { margin: 0 0 0.5rem; font-size: 1.1rem; font-weight: 800; }
-.sea-hint { display: block; font-size: 0.85rem; font-weight: 600; }
+/* The rating is a coloured word; yellow needs a darker shade to read on white */
+#sea-card .sea-rating { margin: 1.4rem 0 0.3rem; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
+.sea-rating[class] { background: none; }
+.sea-rating.rate-ok { color: var(--green); }
+.sea-rating.rate-risky { color: #8A5A00; }
+.sea-rating.rate-danger { color: var(--red); }
+#sea-card #sea-why { margin: 0 0 0.4rem; font-weight: 700; }
+.sea-words { font-size: 1rem; line-height: 1.55; }
+#sea-warning { margin-bottom: 0.8rem; padding: 0.5rem 0.7rem; border-radius: 10px; font-weight: 700; }
+#sea-tiles { grid-template-columns: repeat(2, 1fr); gap: 0.5rem; margin: 1.2rem 0 0.8rem; }
+@media (min-width: 600px) { #sea-tiles { grid-template-columns: repeat(3, 1fr); } }
+#sea-tiles .tile { padding: 0.6rem; border: 1px solid #C5D0DC; border-radius: 10px; }
+#sea-tiles .tile-big { order: -1; font-size: 1rem; font-weight: 800; }
+#sea-tiles .tile-label { font-size: 0.8rem; font-weight: 600; text-transform: none; }
+#sea-card details { border-top: 1px solid #C5D0DC; }
+#sea-card summary {
+  display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0; padding: 0; border: none;
+  font-size: 0.95rem; font-weight: 700; text-transform: none; letter-spacing: 0;
+}
+#sea-card summary::-webkit-details-marker { display: none; }
+#sea-card summary::after { content: '›'; font-size: 1.5rem; transform: rotate(90deg); margin-right: 0.3rem; }
+#sea-card details[open] summary::after { transform: rotate(-90deg); }
+#sea-card details > p { margin: 0 0 0.7rem; }
+#sea-card .bom-period { padding: 0; margin-bottom: 0.7rem; }
+.sea-foot { padding-top: 0.7rem; border-top: 1px solid #C5D0DC; font-size: 0.85rem; color: #4A5B70; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#sea-tiles { margin-top: 0.7rem; }

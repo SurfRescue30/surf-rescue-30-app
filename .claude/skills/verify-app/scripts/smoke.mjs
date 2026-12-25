@@ -485,6 +485,8 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
+  await page.click('#sea-bom-box summary');
+  assert(await page.isVisible('#sea-bom'), 'BOM forecast does not open');
   assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
   assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
   assert((await page.textContent('#panel-info')).includes('7.6 m Noosa Cat'), 'boat length should match the Info tab');
@@ -497,10 +499,10 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   await page.locator('#sea-range').fill('0');
   assert(/00:00$/.test(await page.textContent('#sea-hour')), 'slider');
   assert(await page.isDisabled('#sea-prev'), 'earlier button not disabled at midnight');
-  const small = await page.$$eval('#sea-card button, #sea-card input[type=range], .sea-day', els => els.filter(e => e.getBoundingClientRect().height < 48).length);
+  const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
-  assert(/average wave is about 1\.0 m/.test(text) && /Wind from the \w+ at \d+ kn/.test(text), 'average wave or wind missing');
+  assert(/Biggest this day/.test(text), 'biggest waves of the day missing');
   const pic = await page.textContent('#sea-scene');
   assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
   await page.click('#sea-speed');
@@ -552,9 +554,9 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   assert(!/BOM|NSW|WA |Transport|Maritime|Deckee/.test(words), `source named: ${words}`);
   assert(!/\bramp\b|Botany/i.test(await p.textContent('#sea-card')), 'ramp advice still there');
 
-  // AM and PM keep their own colours: tomorrow's test data is dangerous early, calm after noon
-  const halves = await p.$$eval('.sea-day:nth-child(2) .sea-halves i', els => els.map(e => `${e.firstChild.textContent} ${e.className}`));
-  assert(halves[0] === 'AM rate-danger' && halves[1] === 'PM rate-ok', `day tile ${halves}`);
+  // Morning and afternoon keep their own colours: tomorrow's test data is dangerous early, calm after noon
+  const halves = await p.$$eval('.sea-day:nth-child(2) .sea-halves i', els => els.map(e => `${e.textContent.trim()} ${e.className}`));
+  assert(halves[0] === 'morning Dangerous rate-danger' && halves[1] === 'afternoon Manageable rate-ok', `day tile ${halves}`);
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');
