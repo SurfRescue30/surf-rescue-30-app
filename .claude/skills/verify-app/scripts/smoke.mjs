@@ -72,7 +72,7 @@ const forecastFixture = {
 };
 const marineFixture = {
   hourly: { time: hours, wave_height: hours.map(() => 1.6), swell_wave_height: hours.map(() => 1.2),
-            swell_wave_direction: hours.map(() => 180), swell_wave_period: hours.map(() => 9), sea_surface_temperature: hours.map(() => 20.5),
+            swell_wave_direction: hours.map(() => 180), swell_wave_period: hours.map(() => 9), wave_period: hours.map(() => 9), sea_surface_temperature: hours.map(() => 20.5),
             // ~12.4 h tide cycle, rising at the current hour
             sea_level_height_msl: hours.map((_, i) => Math.sin((i - 2) * 2 * Math.PI / 12.4) * 0.8) }
 };
@@ -539,6 +539,27 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   }, { day, n: cases.length });
   cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
   assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Worse than/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
+
+  // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
+  await p.click('#start-btn');
+  await p.click('[data-tab="weather"]');
+  await p.locator('#sea-scene').scrollIntoViewIfNeeded();
+  const { drawn, forecast } = await p.evaluate(async () => {
+    const range = document.getElementById('sea-range');
+    range.value = 3; range.dispatchEvent(new Event('input', { bubbles: true }));
+    const real = window.requestAnimationFrame; let next;
+    window.requestAnimationFrame = f => { next = f; return 1; };
+    await new Promise(r => setTimeout(r, 200));
+    const el = document.querySelector('#sea-scene .s-water'), v = [];
+    for (let s = 0; s < 600; s += 0.2) { next(1e8 + s * 1000); v.push(+el.getAttribute('d').split(/[ML]/)[31].split(' ')[1]); }
+    window.requestAnimationFrame = real; real(next);
+    const mean = v.reduce((a, b) => a + b) / v.length;
+    // A wave counts once it clears the mean by a margin, so chop isn't counted
+    const band = (Math.max(...v) - Math.min(...v)) * 0.1; let waves = 0, high = false;
+    v.forEach(y => { if (!high && y < mean - band) { high = true; waves++; } else if (high && y > mean + band) high = false; });
+    return { drawn: 600 / waves, forecast: +document.getElementById('sea-text').textContent.match(/about (\d+) seconds apart/)[1] };
+  });
+  assert(Math.abs(drawn - forecast) <= forecast * 0.15, `waves drawn every ${drawn.toFixed(1)} s, forecast ${forecast} s`);
   await c.close();
 });
 

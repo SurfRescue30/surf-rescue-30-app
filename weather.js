@@ -409,7 +409,7 @@
     $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
       : 'Why: ' + why.map(w => w === 'warning' ? `BOM has a ${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
-    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m. ` +
+    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. The average wave is about ${fmt(hs * 0.63, 1)} m. ` +
       `The biggest are ${fmt(max / APP_CONFIG.boat.length, 1)} times the length of our ${APP_CONFIG.boat.length} m boat. ` +
       `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
 
@@ -426,7 +426,7 @@
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
     $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A BOM strong wind warning makes the day at least yellow, a gale warning red. From WA Transport, NSW Maritime and BOM guides, at the upper end for an experienced crew. The skipper decides.`;
-    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, swell: m.swell_wave_height[j], moon: Moon.isUp(ms, point.lat, point.lon) });
+    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
 
@@ -492,13 +492,15 @@
     const W = SCENE_W, unit = 150 / sea.scale, y = metres => SCENE_FLOOR - metres * unit;
     const ticks = [0.25, 0.5, 0.75, 1].map(f => f * sea.scale);
     const swell = Math.min(sky.swell || 0, hs), windSea = Math.sqrt(Math.max(0, hs * hs - swell * swell));
-    const T = period > 0 ? period : 8;
+    // The main waves pass at the forecast period, in real time; the smaller parts
+    // only make them uneven
+    const T = period > 0 ? period : 8, swellT = sky.swellPeriod > 0 ? sky.swellPeriod : T;
     // Peaky crests, flat troughs, averaging about zero
     const crest = turns => 2 * ((1 + Math.cos(turns * 2 * Math.PI)) / 2) ** 1.5 - 0.85;
     const chop = Math.min(0.25, sky.wind * 0.008);
     const surface = (x, t) => Math.min(186, y(hs / 2 +
-      swell / 2 * crest(x / 360 + t / T) +
-      windSea / 2 * (0.65 * crest(x / 150 + t / (T * 0.62) + 0.3) + 0.5 * crest(x / 88 + t / (T * 0.45) + 0.6)) +
+      swell / 2 * crest(x / 360 + t / swellT) +
+      windSea / 2 * (0.75 * crest(x / 170 + t / T + 0.3) + 0.3 * crest(x / 140 + t / (T * 0.87) + 0.6) + 0.12 * crest(x / 72 + t / (T * 0.41))) +
       chop / 2 * Math.cos((x / 31 + t / 1.3) * 2 * Math.PI)));
 
     // Numbers only from here down: nothing from the network goes in as text
