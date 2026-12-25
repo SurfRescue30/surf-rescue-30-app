@@ -310,16 +310,28 @@
   // Green / yellow / red from the limits in config.js, worse of waves and wind.
   // Compared as displayed (1 decimal, whole knots) so the number and colour agree
   const RATINGS = [{ id: 'ok', word: 'Manageable', icon: '✓' }, { id: 'risky', word: 'Risky', icon: '!' }, { id: 'danger', word: 'Dangerous', icon: '✕' }];
-  // The model can sit well under BOM's wind in a gale, so a day with a BOM wind
-  // warning is never green
-  const WIND_WARNING = /(strong wind|gale|storm force|hurricane force) warning/i;
+  // The model can sit well under BOM's wind in a gale, so BOM's warnings count
+  // too: strong wind = at least yellow, gale (34 kn) or worse = red
+  const warningLevel = text => /(gale|storm force|hurricane force) warning/i.test(text) ? 2 : /strong wind warning/i.test(text) ? 1 : 0;
+
+  // What the ride is like: the NSW "Waves and swell" guide's 6 m boat rows (wave
+  // height in metres), in our words, scaled to our boat's length
+  const RIDES = [[0.35, 'Smooth and comfortable.'], [0.65, 'Full cruising speed with light pounding.'],
+    [0.9, 'Ease the speed a little; more pounding.'], [1.1, 'Slower, with spray coming aboard.'],
+    [1.35, 'About half speed, lots of spray and water on the foredeck.'],
+    [1.65, 'Hard going: solid water on the foredeck and over the windscreen.'],
+    [1.9, 'Very slow, steering through waves one at a time.'],
+    [2.2, 'Very slow, with big seas breaking aboard at times. Experienced skipper only.'],
+    [Infinity, 'Worse than anything the NSW boating guide describes for a boat this size.']];
+  const rideFor = hs => RIDES.find(([top]) => hs * 6 / APP_CONFIG.boat.length < top)[1];
   function seaRating(hs, kn, warned) {
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const waves = +hs.toFixed(1), wnd = Math.round(kn || 0);
     const over = l => [waves >= l.waves && 'waves', wnd >= l.wind && 'wind'].filter(Boolean);
     const red = over(dangerous), yellow = over(risky);
+    if (warned === 2) red.push('warning');
     if (red.length) return { level: 2, why: red };
-    if (!yellow.length && warned) yellow.push('warning');
+    if (warned) yellow.push('warning');
     return { level: yellow.length ? 1 : 0, why: yellow };
   }
   const uvWord = v => v < 3 ? 'Low' : v < 6 ? 'Moderate' : v < 8 ? 'High' : v < 11 ? 'Very high' : 'Extreme';
@@ -333,7 +345,7 @@
     h.time.forEach((t, i) => {
       const j = seaAt.get(t), key = t.slice(0, 10);
       if (key < today || m.wave_height?.[j] == null) return;
-      if (!byDay.has(key)) { byDay.set(key, []); warned.set(key, WIND_WARNING.test(bomDay(key)?.warning || '')); }
+      if (!byDay.has(key)) { byDay.set(key, []); warned.set(key, warningLevel(bomDay(key)?.warning || '')); }
       byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i], warned.get(key)) });
     });
     const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: hours.reduce((a, b) => b.hs > a.hs ? b : a) }));
@@ -395,7 +407,7 @@
     badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
     $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
-      : 'Why: ' + why.map(w => w === 'warning' ? 'BOM has a wind warning for this day' : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+      : 'Why: ' + why.map(w => w === 'warning' ? `BOM has a ${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
     $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m. ` +
       `The biggest are ${fmt(max / APP_CONFIG.boat.length, 1)} times the length of our ${APP_CONFIG.boat.length} m boat. ` +
@@ -410,9 +422,10 @@
         Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
+    $('sea-ride').textContent = rideFor(hs);
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
-    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. Never green on a day with a BOM wind warning. The skipper decides.`;
+    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A BOM strong wind warning makes the day at least yellow, a gale warning red. From WA Transport, NSW Maritime and BOM guides, at the upper end for an experienced crew. The skipper decides.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }

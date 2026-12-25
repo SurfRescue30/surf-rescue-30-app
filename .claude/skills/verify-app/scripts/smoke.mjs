@@ -481,8 +481,8 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const text = await page.textContent('#sea-text');
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
-  assert(/Risky/.test(await page.textContent('#sea-rating')) && /BOM has a wind warning/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
-  assert(/Yellow from 2\.0 m waves or 17 kn.*red from 2\.7 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /BOM has a strong wind warning/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
+  assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
   assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
@@ -517,24 +517,28 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Australia/Sydney' });
   // Tomorrow, hour by hour: [waves m, wind kn, rating]
   const day = hours.find(t => t.slice(0, 10) > hours[2].slice(0, 10)).slice(0, 10);
-  const cases = [[1.9, 10, 'Manageable'], [2.0, 10, 'Risky'], [2.6, 10, 'Risky'], [2.7, 10, 'Dangerous'], [0.5, 17, 'Risky'], [0.5, 26, 'Dangerous'], [0.5, 16, 'Manageable']];
+  const cases = [[2.4, 10, 'Manageable'], [2.5, 10, 'Risky'], [3.4, 10, 'Risky'], [3.5, 10, 'Dangerous'], [0.4, 18, 'Risky'], [0.4, 26, 'Dangerous'], [0.4, 17, 'Manageable']];
   const at = t => t.slice(0, 10) === day ? cases[+t.slice(11, 13)] : null;
   const wx = { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: hours.map(t => at(t)?.[1] ?? 10) } };
+  const gale = JSON.parse(JSON.stringify(feedFixture));
+  gale.bom.areas[0].periods[0].warning = 'Gale Warning for Sydney Coast';
   const sea = { hourly: { ...marineFixture.hourly, wave_height: hours.map(t => at(t)?.[0] ?? 0.5) } };
   await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
-  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx, sea } } }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...gale, model: { at: new Date().toISOString(), wx, sea } } }));
   const p = await c.newPage();
   await p.goto(page.url());
   await p.waitForSelector('.sea-day', { state: 'attached' });
+  assert(/Dangerous/.test(await p.textContent('#sea-rating')) && /gale warning/.test(await p.textContent('#sea-why')), 'a gale warning day should be red');
   const got = await p.evaluate(({ day, n }) => {
     document.querySelector(`.sea-day input[value="${day}"]`).click();
     const range = document.getElementById('sea-range');
     return Array.from({ length: n }, (_, i) => {
       range.value = i; range.dispatchEvent(new Event('input'));
-      return [document.getElementById('sea-rating').textContent.slice(2), !!document.querySelector('.s-capsized')];
+      return [document.getElementById('sea-rating').textContent.slice(2), !!document.querySelector('.s-capsized'), document.getElementById('sea-ride').textContent];
     });
   }, { day, n: cases.length });
   cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
+  assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Worse than/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
   await c.close();
 });
 
