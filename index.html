@@ -130,7 +130,7 @@
         <div class="boat-spinner eight" aria-hidden="true">
           <svg viewBox="0 0 160 90">
             <path id="eight-wake" d="M80 45C100 15 150 15 150 45S100 75 80 45 10 15 10 45 60 75 80 45Z"
-                  fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="3" stroke-dasharray="6 6"/>
+                  fill="none" stroke="rgba(0,51,102,0.35)" stroke-width="3" stroke-dasharray="6 6"/>
             <g>
               <g transform="translate(-21 -8.4) scale(0.7)">
                 <path d="M2 3H40L58 12L40 21H2Z" fill="white" stroke="#003366" stroke-width="2"/>
@@ -161,6 +161,45 @@
       <div class="card">
         <h2>Now off Malabar <span id="wx-updated" class="muted small"></span></h2>
         <div id="wx-now"><p class="muted">Loading forecast…</p></div>
+      </div>
+
+      <div class="card" id="sea-card">
+        <h2>Coastal Boating Forecast</h2>
+        <p class="sea-place">Malabar offshore</p>
+        <p class="muted" id="sea-empty">Loading forecast…</p>
+        <div id="sea-body" hidden>
+          <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
+          <div class="bom-warning" id="sea-warning" hidden></div>
+          <div class="sea-view">
+            <svg id="sea-scene" viewBox="0 0 360 190" role="img"></svg>
+            <button type="button" id="sea-speed" aria-label="Playing at real speed. Tap for double speed">Speed 1×</button>
+          </div>
+          <div class="sea-time">
+            <button type="button" id="sea-prev" aria-label="One hour earlier">‹</button>
+            <div class="sea-slide" id="sea-slide">
+              <output id="sea-hour" for="sea-range"></output>
+              <div class="sea-bar" id="sea-bar" aria-hidden="true"></div>
+              <input type="range" id="sea-range" min="0" step="1" aria-label="Time of day" aria-describedby="sea-hint" />
+              <div class="sea-hours" id="sea-hours" aria-hidden="true"></div>
+            </div>
+            <button type="button" id="sea-next" aria-label="One hour later">›</button>
+          </div>
+          <p class="sea-hint" id="sea-hint">Slide to change the time</p>
+          <p class="sea-rating" id="sea-rating"></p>
+          <p id="sea-why"></p>
+          <p class="sea-words"><span id="sea-state"></span>. <span id="sea-ride"></span> <span id="sea-text"></span></p>
+          <div class="tiles" id="sea-tiles"></div>
+          <details id="sea-bom-box">
+            <summary>BOM forecast for this day</summary>
+            <div id="sea-bom"></div>
+          </details>
+          <details>
+            <summary>About this forecast</summary>
+            <p>Model forecast for Malabar offshore (33°58.2′S 151°16.2′E); expect bigger seas further out. "Waves" is wind waves and swell together, and is the average of the biggest third, as forecasts quote it. The average of all waves is about 0.6 of that, and an occasional single wave can be twice it.</p>
+            <p id="sea-limits"></p>
+          </details>
+          <p class="sea-foot">The colours are a guide only. The skipper decides.</p>
+        </div>
       </div>
 
       <div class="card">

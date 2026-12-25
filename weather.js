@@ -4,6 +4,8 @@
      "Weather data" GitHub workflow), shown as a badge/banner app-wide.
    - Model forecast from Open-Meteo (free, no key): now tiles, tide estimate
      and a 24-hour strip.
+   - Coastal boating forecast: 5 days, hour by hour, with a moving wave drawn
+     to a metre scale, rated green/yellow/red by the limits in config.js.
    - Sun, first and last light and the moon (moon.js) calculated on the device.
      Night hours in the strip are shaded, with the moon (or a dark sky) in place of the sun.
    - Live maps: Windy (wind, waves) and RainViewer (radar, auto-plays).
@@ -34,6 +36,14 @@
 
   const windLabel = () => units.wind === 'kmh' ? 'km/h' : 'kn';
   const wind = kn => kn == null ? null : units.wind === 'kmh' ? kn * 1.852 : kn;
+  // BOM writes winds in knots. In km/h, "25 to 40 knots" reads "45 to 75 km/h",
+  // to the nearest 5 as BOM's own land forecasts do; the row says it's converted
+  const inUnits = text => units.wind !== 'kmh' || !text ? text
+    : text.replace(/(\d+)(?:( to | or |-)(\d+))? (?:knots?|kn)\b/gi, (_, a, sep, b) => {
+      const kmh = n => Math.round(n * 1.852 / 5) * 5;
+      return `${kmh(a)}${b ? sep + kmh(b) : ''} km/h`;
+    });
+  const windsLabel = () => units.wind === 'kmh' ? 'Winds (converted from knots)' : 'Winds';
 
   unitPills.addEventListener('change', e => {
     units.wind = e.target.value;
@@ -182,13 +192,13 @@
 
   // ── Open-Meteo model forecast ─────────────────────────────────────
   async function loadModel() {
-    const common = `latitude=${point.lat}&longitude=${point.lon}&timezone=Australia%2FSydney&forecast_days=3`;
+    const common = `latitude=${point.lat}&longitude=${point.lon}&timezone=Australia%2FSydney&forecast_days=5`;
     const [wx, sea] = await Promise.all([
       fetchHedged(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
-        '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day' +
+        '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +
         '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m'),
       fetchHedged(`https://marine-api.open-meteo.com/v1/marine?${common}` +
-        '&hourly=swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')
+        '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')
     ]);
     return { wx, sea };
   }
@@ -260,7 +270,7 @@
   function renderModel({ wx, sea }, at) {
     model = { data: { wx, sea }, at };
     markReady('model');
-    wxUpdated.textContent = `· ${ageLabel(at)}`;
+    wxUpdated.textContent = ageLabel(at);
     const h = wx.hourly, m = sea.hourly;
     const nowKey = sydneyKey(new Date());
     let start = h.time.findIndex(t => t.slice(0, 13) >= nowKey);
@@ -290,7 +300,378 @@
     wxNow.replaceChildren(grid);
 
     renderStrip(h, m, start, tide);
+    renderSea();
   }
+
+  // ── Coastal boating forecast ──────────────────────────────────────
+  // wave_height is the significant height of wind waves and swell combined.
+  // BOM's guidance: the largest single waves can be about twice that.
+  const seaDays = $('sea-days'), seaRange = $('sea-range'), seaScene = $('sea-scene');
+  const seaPick = { day: null, hour: null }; // null = follow the clock
+  let sea = null;                            // { days: [{ key, hours, peak }], today, unit }
+
+  // WMO sea state words, by significant wave height
+  const SEA_WORDS = [[0.1, 'Calm'], [0.5, 'Smooth'], [1.25, 'Slight'], [2.5, 'Moderate'], [4, 'Rough'],
+    [6, 'Very rough'], [9, 'High'], [14, 'Very high'], [Infinity, 'Phenomenal']];
+  const seaLevel = m => SEA_WORDS.findIndex(([top]) => m < top);
+  const seaWord = m => SEA_WORDS[seaLevel(m)][1];
+  // Green / yellow / red from the limits in config.js, worse of waves and wind.
+  // Compared as displayed (1 decimal, whole knots) so the number and colour agree
+  const RATINGS = [{ id: 'ok', word: 'Manageable', icon: '✓' }, { id: 'risky', word: 'Risky', icon: '!' }, { id: 'danger', word: 'Dangerous', icon: '✕' }];
+  // The model can sit well under BOM's wind in a gale, so BOM's warnings count
+  // too: strong wind = at least yellow, gale (34 kn) or worse = red
+  const warningLevel = text => /(gale|storm force|hurricane force) warning/i.test(text) ? 2 : /strong wind warning/i.test(text) ? 1 : 0;
+
+  // What the ride is like: the NSW "Waves and swell" guide's 6 m boat rows (wave
+  // height in metres), in our words, scaled to our boat's length
+  const RIDES = [[0.35, 'Smooth and comfortable.'], [0.65, 'Full cruising speed with light pounding.'],
+    [0.9, 'Ease the speed a little; more pounding.'], [1.1, 'Slower, with spray coming aboard.'],
+    [1.35, 'About half speed, lots of spray and water on the foredeck.'],
+    [1.65, 'Hard going: solid water on the foredeck and over the windscreen.'],
+    [1.9, 'Very slow, steering through waves one at a time.'],
+    [2.2, 'Very slow, with big seas breaking aboard at times. Experienced skipper only.'],
+    [Infinity, 'Extreme for a boat this size: seas breaking aboard and very hard to control.']];
+  const rideFor = hs => RIDES.find(([top]) => hs * 6 / APP_CONFIG.boat.length < top)[1];
+  function seaRating(hs, kn, warned) {
+    const { risky, dangerous } = APP_CONFIG.seaLimits;
+    const waves = +hs.toFixed(1), wnd = Math.round(kn || 0);
+    const over = l => [waves >= l.waves && 'waves', wnd >= l.wind && 'wind'].filter(Boolean);
+    const red = over(dangerous), yellow = over(risky);
+    if (warned === 2) red.push('warning');
+    if (red.length) return { level: 2, why: red };
+    if (warned) yellow.push('warning');
+    return { level: yellow.length ? 1 : 0, why: yellow };
+  }
+  const uvWord = v => v < 3 ? 'Low' : v < 6 ? 'Moderate' : v < 8 ? 'High' : v < 11 ? 'Very high' : 'Extreme';
+  const dayName = (key, opts) => new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', ...opts });
+
+  function renderSea() {
+    const h = model.data.wx.hourly, m = model.data.sea.hourly;
+    const seaAt = new Map(m.time.map((t, j) => [t, j]));
+    const today = sydneyKey(new Date()).slice(0, 10);
+    const byDay = new Map(), warned = new Map();
+    h.time.forEach((t, i) => {
+      const j = seaAt.get(t), key = t.slice(0, 10);
+      if (key < today || m.wave_height?.[j] == null) return;
+      if (!byDay.has(key)) { byDay.set(key, []); warned.set(key, warningLevel(bomDay(key)?.warning || '')); }
+      byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i], warned.get(key)) });
+    });
+    const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: hours.reduce((a, b) => b.hs > a.hs ? b : a) }));
+    $('sea-body').hidden = !days.length;
+    $('sea-empty').hidden = !!days.length;
+    if (!days.length) { sea = null; $('sea-empty').textContent = 'Wave forecast not available yet.'; return; }
+    // One scale for all days, so a big day looks big next to a small one: units
+    // of the picture per metre, zoomed out further only if the biggest needs it
+    sea = { days, today, unit: Math.min(8.5, 75 / Math.max(...days.map(d => d.peak.hs))) };
+
+    if (!days.some(d => d.key === seaPick.day)) { seaPick.day = null; seaPick.hour = null; }
+    const chosen = seaPick.day || days[0].key;
+    const hadFocus = seaDays.contains(document.activeElement);
+    seaDays.replaceChildren(...days.map(d => {
+      const label = el('label', 'sea-day');
+      const input = el('input');
+      Object.assign(input, { type: 'radio', name: 'sea-day', value: d.key, checked: d.key === chosen });
+      const noon = d.hours.find(x => x.hour === 12) || d.hours[d.hours.length - 1];
+      const box = el('span');
+      box.append(el('b', null, d.key === today ? 'Today' : dayName(d.key, { weekday: 'short', day: 'numeric' })),
+        el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])));
+      // Morning and afternoon at a glance, each at its worst
+      const halves = el('span', 'sea-halves');
+      [['morning', d.hours.filter(x => x.hour < 12)], ['afternoon', d.hours.filter(x => x.hour >= 12)]].forEach(([name, half]) => {
+        const bar = el('i');
+        if (half.length) {
+          const rating = RATINGS[Math.max(...half.map(x => x.level))];
+          bar.className = `rate-${rating.id}`;
+          bar.append(el('span', 'visually-hidden', ` ${name} ${rating.word}`));
+        }
+        halves.append(bar);
+      });
+      box.append(halves);
+      label.append(input, box);
+      return label;
+    }));
+    if (hadFocus) seaDays.querySelector('input:checked').focus();
+    drawSea();
+  }
+
+  function drawSea() {
+    if (!sea) return;
+    const h = model.data.wx.hourly, m = model.data.sea.hourly;
+    const day = sea.days.find(d => d.key === seaPick.day) || sea.days[0];
+    const want = seaPick.hour ?? (day.key === sea.today ? +sydneyKey(new Date()).slice(11, 13) : 8);
+    const pos = day.hours.reduce((best, x, n) => Math.abs(x.hour - want) < Math.abs(day.hours[best].hour - want) ? n : best, 0);
+    const { i, j, hs, level, why } = day.hours[pos];
+    const max = hs * 2, clock = h.time[i].slice(11, 16), period = m.wave_period?.[j];
+
+    seaRange.max = day.hours.length - 1;
+    seaRange.value = pos;
+    seaRange.setAttribute('aria-valuetext', `${clock}, ${RATINGS[level].word}, waves ${fmt(hs, 1)} metres`);
+    $('sea-bar').replaceChildren(...day.hours.map(x => {
+      return el('i', `rate-${RATINGS[x.level].id}`);
+    }));
+    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
+    $('sea-prev').disabled = pos === 0;
+    $('sea-next').disabled = pos === day.hours.length - 1;
+    $('sea-hour').textContent = clock;
+    // The bar, the clock and the hour labels all line up with the slider's thumb
+    const slide = $('sea-slide'), last = Math.max(1, day.hours.length - 1);
+    slide.style.setProperty('--last', last);
+    slide.style.setProperty('--at', pos / last);
+    slide.dataset.rate = RATINGS[level].id;
+    $('sea-state').textContent = `${seaWord(hs)} seas`;
+    const badge = $('sea-rating');
+    badge.className = `sea-rating rate-${RATINGS[level].id}`;
+    badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
+    const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
+    $('sea-why').hidden = !level;
+    $('sea-why').textContent = !level ? ''
+      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+        : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
+    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. ` +
+      `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
+
+    const ms = sydneyMs(h.time[i]);
+    $('sea-tiles').replaceChildren(
+      tile('Wind', `${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} ${compass(h.wind_direction_10m[i])}`, `gusts ${fmt(wind(h.wind_gusts_10m[i]))} ${windLabel()}`),
+      tile('Waves', `${fmt(hs, 1)} m ${compass(m.wave_direction?.[j])}`, `${fmt(period)} s period`),
+      tile('Swell part', `${fmt(m.swell_wave_height[j], 1)} m ${compass(m.swell_wave_direction[j])}`, `${fmt(m.swell_wave_period[j])} s period`),
+      tile('Tide', Tide.height(ms + 1800000) > Tide.height(ms) ? '↑ Rising' : '↓ Falling',
+        Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
+      tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
+      tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
+    $('sea-ride').textContent = rideFor(hs);
+    const { risky, dangerous } = APP_CONFIG.seaLimits;
+    const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
+    $('sea-limits').textContent = `Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew.`;
+    drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
+    renderSeaBom(day.key);
+  }
+
+  // The sky for that hour: sun or moon, cloud, rain leaning with the wind, storm
+  function skyArt({ night, code, rain, wind: kn, moon }, still) {
+    const cloud = (x, y, s) => `<path class="s-cloud" transform="translate(${x} ${y}) scale(${s})" d="M10 30a14 14 0 0 1 4-27 20 20 0 0 1 37-3 16 16 0 0 1 27 11 10 10 0 0 1 0 19Z"/>`;
+    let art = '';
+    if (code <= 2) {
+      if (!night) art += '<circle class="s-sun" cx="250" cy="30" r="15"/>';
+      else if (moon) art += '<circle class="s-moon" cx="250" cy="30" r="12"/>';
+    }
+    let clouds = '';
+    if (code >= 2) clouds += cloud(80, 14, 0.9) + cloud(225, 10, 1.1);
+    if (code >= 3) clouds += cloud(150, 6, 1.2) + cloud(20, 6, 1) + cloud(290, 20, 0.9);
+    if (clouds) {
+      // Drift with the wind (from the right, like the rain and the waves)
+      const secs = Math.round(Math.max(25, Math.min(120, 900 / Math.max(kn, 1))));
+      art += `<g>${still ? '' : `<animateTransform attributeName="transform" type="translate" values="0 0;-400 0" dur="${secs}s" repeatCount="indefinite"/>`}${clouds}<g transform="translate(400 0)">${clouds}</g></g>`;
+    }
+    if (code >= 95) art += '<path class="s-bolt" d="M196 40L180 66H192L184 90L210 58H197L206 40Z"/>';
+    if (rain > 0 || code >= 51) {
+      // More drops for heavier rain; repeated above so the fall loops cleanly
+      const n = rain >= 4 ? 60 : rain >= 1 ? 36 : 18, lean = Math.min(24, kn * 0.6);
+      let drops = '';
+      for (let k = 0; k < n; k++) {
+        const x = (k * 67) % 400, y = (k * 41) % 190;
+        [y, y - 190].forEach(v => { drops += `M${x} ${v}l${(-lean / 2).toFixed(1)} 12`; });
+      }
+      art += `<g>${still ? '' : `<animateTransform attributeName="transform" type="translate" values="0 0;${(-lean / 2 * 190 / 12).toFixed(1)} 190" dur="1.1s" repeatCount="indefinite"/>`}<path class="s-rain" d="${drops}"/>` +
+        `<path class="s-rain" transform="translate(400 0)" d="${drops}"/></g>`;
+    }
+    return art;
+  }
+
+  // Surf Rescue 30, from photos of the boat: 100 units long, bow to the right,
+  // waterline at 0. White lower hull, red and yellow checks, yellow topsides
+  // and cabin, black window surround, twin black outboards.
+  const BOAT_ART = '<defs><pattern id="sr30-checks" width="6" height="6" patternUnits="userSpaceOnUse">' +
+    '<rect width="6" height="6" fill="#FFD700"/><path fill="#CC2200" d="M0 0h3v3H0zM3 3h3v3H3z"/></pattern></defs>' +
+    '<path class="s-boat-black" d="M-6 -23Q-6 -26 -2 -26H3V-12H1V9H-3V-12H-6Z"/>' +
+    '<path class="s-boat-line" d="M35 -44L25 -64M40 -44L31 -60M76 -26L84 -36H102L100 -28M92 -36V-28M7 -24V-30H28"/>' +
+    '<path class="s-boat-yellow" d="M32 -23L29 -40L26 -44H61Q64 -44 66 -41L82 -25Z"/>' +
+    '<path class="s-boat-black" d="M37 -28L34 -41H61L75 -28Z"/>' +
+    '<path class="s-boat-glass" d="M41 -30L39 -39H51V-30ZM53 -30V-39H60L69 -30Z"/>' +
+    '<path class="s-boat-roof" d="M35 -47H57V-44H35Z"/>' +
+    '<path class="s-boat-hull" d="M4 -18H70Q88 -18 99 -22Q95 -6 79 3Q73 7 62 7H4Z"/>' +
+    '<path fill="url(#sr30-checks)" d="M4 -18H70Q88 -18 99 -22Q97 -15 94 -11Q82 -9 70 -9H4Z"/>' +
+    '<path class="s-boat-yellow" d="M4 -25H72L103 -28Q102 -24 99 -21Q88 -17 70 -17H4Z"/>' +
+    '<path class="s-boat-strake" d="M4 -17H70Q88 -17 99 -21M4 -4H84"/>' +
+    '<text class="s-boat-name" x="20" y="-19">SURF RESCUE</text>';
+
+  // The moving sea. The surface is the hour's own mix: one long swell plus
+  // shorter wind waves (what's left of the total once the swell is taken out)
+  // and a fine chop that grows with the wind. So a clean swell rolls smoothly
+  // and a gale is lumpy. Heights and the boat share the metre scale; distances
+  // between crests don't (real ones are 100 m or more apart).
+  // Everything comes from the right: a head sea, with the rain and cloud.
+  const SCENE_W = 360, SCENE_BASE = 124; // the average water level
+  const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let scene = null, sceneT = 0, sceneSpeed = 1, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
+
+  // A small bar at the side, to scale: the whole bar is the biggest single wave,
+  // the thick part the average wave
+  function heightBar(hs, max, y) {
+    const x = SCENE_W - 34, avg = hs * 0.63, top = y(max / 2), end = y(-max / 2);
+    return `<path class="s-bar" d="M${x - 5} ${top}h10M${x} ${top}V${end}M${x - 5} ${end}h10"/><path class="s-bar-avg" d="M${x} ${y(avg / 2)}V${y(-avg / 2)}"/>` +
+      `<g transform="translate(${SCENE_W - 70} ${Math.max(4, top - 36).toFixed(1)})"><rect class="s-tag" width="66" height="31" rx="5"/><text class="s-tag-text" x="33" y="13">Avg ${fmt(avg, 1)} m</text><text class="s-tag-text" x="33" y="26">Max ${fmt(max, 1)} m</text></g>`;
+  }
+  // North is up; the arrow points where the wind is going, as in the 24 h strip
+  function windDial(sky) {
+    if (sky.dir == null) return '';
+    return `<g transform="translate(4 4)"><rect class="s-tag" width="112" height="34" rx="5"/><circle class="s-dial" cx="18" cy="18" r="12"/><path class="s-dial" d="M18 3v5"/>` +
+      `<path class="s-arrow" transform="translate(18 18) rotate(${Math.round(sky.dir + 180) % 360})" d="M0 -10L5 7L0 4L-5 7Z"/>` +
+      `<text class="s-tag-text s-left" x="36" y="15">${compass(sky.dir)} ${fmt(wind(sky.wind))} ${windLabel()}</text><text class="s-tag-text s-left" x="36" y="28">gusts ${fmt(wind(sky.gust))}</text></g>`;
+  }
+
+  function drawWave(hs, max, period, capsized, sky) {
+    const W = SCENE_W, unit = sea.unit, y = metres => SCENE_BASE - metres * unit;
+    const swell = Math.min(sky.swell || 0, hs), windSea = Math.sqrt(Math.max(0, hs * hs - swell * swell));
+    // The main waves pass at the forecast period, in real time; the smaller parts
+    // only make them uneven
+    const T = period > 0 ? period : 8, swellT = sky.swellPeriod > 0 ? sky.swellPeriod : T;
+    // Peaky crests, flat troughs, averaging about zero
+    const crest = turns => 2 * ((1 + Math.cos(turns * 2 * Math.PI)) / 2) ** 1.5 - 0.85;
+    const chop = Math.min(0.25, sky.wind * 0.008);
+    const surface = (x, t) => Math.min(186, y(
+      swell / 2 * crest(x / 250 + t / swellT) +
+      windSea / 2 * (0.75 * crest(x / 120 + t / T + 0.3) + 0.3 * crest(x / 98 + t / (T * 0.87) + 0.6) + 0.12 * crest(x / 50 + t / (T * 0.41))) +
+      chop / 2 * Math.cos((x / 24 + t / 1.3) * 2 * Math.PI)));
+
+    // Numbers only from here down: nothing from the network goes in as text
+    const L = APP_CONFIG.boat.length * unit, stormy = sky.code >= 95 || sky.rain >= 2;
+    seaScene.setAttribute('class', sky.night ? 'is-night' : stormy ? 'is-grey is-storm' : sky.code >= 3 ? 'is-grey' : '');
+    seaScene.setAttribute('aria-label', `Malabar offshore at ${$('sea-hour').textContent}. Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, average ${fmt(hs * 0.63, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}. Wind from the ${compass(sky.dir)} at ${fmt(wind(sky.wind))} ${windLabel()}`);
+    seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, calmMotion.matches)}<rect class="s-flash" width="${W}" height="190" opacity="0"/>` +
+      `<g class="s-boat"><g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">${BOAT_ART}${sky.night ? '<circle class="s-light-white" cx="46" cy="-50" r="3"/><circle class="s-light-green" cx="95" cy="-29" r="3.5"/>' : ''}</g></g>` +
+      '<defs><linearGradient id="sea-deep" x1="0" y1="0" x2="0" y2="1"><stop class="s-water-top" offset="0"/><stop class="s-water-deep" offset="1"/></linearGradient></defs>' +
+      '<path class="s-water" fill="url(#sea-deep)"/><path class="s-foam"/><path class="s-spray"/>' + heightBar(hs, max, y) + windDial(sky);
+    const part = c => seaScene.querySelector(c);
+    scene = {
+      surface, L, y, hs, storm: sky.code >= 95,
+      // Whitecaps start around 11 kn (Beaufort 4); spray around 20 kn or in big wind waves
+      foam: sky.wind >= 11 || windSea >= 1.5, spray: sky.wind >= 20 || windSea >= 2,
+      boat: part('.s-boat'), water: part('.s-water'), foamEl: part('.s-foam'), sprayEl: part('.s-spray'),
+      bolt: part('.s-bolt'), flash: part('.s-flash')
+    };
+    drawFrame(sceneT);
+    runScene();
+  }
+
+  function drawFrame(t) {
+    const { surface, L, y, hs } = scene, STEP = 5, ys = [];
+    for (let x = -STEP; x <= SCENE_W + STEP; x += STEP) ys.push(surface(x, t));
+    const px = n => (n - 1) * STEP, dot = (x, v, r) => `M${(x - r).toFixed(1)} ${v.toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+    scene.water.setAttribute('d', ys.map((v, n) => `${n ? 'L' : 'M'}${px(n)} ${v.toFixed(1)}`).join('') + 'V190H-6Z');
+
+    // Boat: sits on the water under its hull and tilts with it
+    const cx = SCENE_W / 2, half = L * 0.4;
+    const aft = surface(cx - half, t), bow = surface(cx + half, t), mid = (aft + bow + surface(cx, t) * 2) / 4;
+    const tilt = Math.max(-28, Math.min(28, Math.atan2(bow - aft, 2 * half) * 180 / Math.PI));
+    scene.boat.setAttribute('transform', `translate(${cx} ${mid.toFixed(1)}) rotate(${tilt.toFixed(1)})`);
+
+    let foam = '', spray = '';
+    if (scene.foam) {
+      for (let n = 2; n < ys.length - 2; n++) {
+        // A crest standing above the average level breaks, down its front (left) face
+        if (ys[n] <= ys[n - 1] && ys[n] < ys[n + 1] && ys[n] < y(hs * 0.12)) {
+          foam += [-2, -1, 0, 1].map((k, i) => `${i ? 'L' : 'M'}${px(n + k)} ${(ys[n + k] + 1).toFixed(1)}`).join('');
+          if (scene.spray) for (let k = 0; k < 4; k++) {
+            const p = (t * 1.1 + k / 4 + n * 0.13) % 1;
+            spray += dot(px(n) - 3 - p * 14, ys[n] - 10 * p + 11 * p * p - k, 1.4);
+          }
+        }
+      }
+    }
+    // Bow slap: when the water rises fast at the bow it throws spray back over
+    const slap = (surface(cx + half, t - 0.15) - bow) / 0.15;
+    if (scene.spray && slap > 4) for (let k = 0; k < 7; k++) {
+      const p = (t * 1.6 + k / 7) % 1, up = Math.min(18, slap);
+      spray += dot(cx + L * 0.46 - p * (9 + k * 2), bow - up * 4 * p * (1 - p) * (0.6 + k * 0.08) - 2, 1.6);
+    }
+    scene.foamEl.setAttribute('d', foam);
+    scene.sprayEl.setAttribute('d', spray);
+
+    // One brief flash every 7 s: well under the 3 a second that can trigger seizures
+    if (scene.storm) {
+      const c = calmMotion.matches ? 0.2 : t % 7;
+      scene.bolt.setAttribute('opacity', c < 0.35 ? 1 : 0);
+      scene.flash.setAttribute('opacity', c < 0.12 ? 0.35 : 0);
+    }
+  }
+
+  // About 30 frames a second, and only while the picture is on screen, to spare
+  // the battery. With Reduce Motion on it stays a still picture.
+  function runScene() {
+    if (sceneRaf || !scene || !sceneVisible || calmMotion.matches) return;
+    const tick = now => {
+      if (!sceneVisible || calmMotion.matches) { sceneRaf = 0; return; }
+      sceneRaf = requestAnimationFrame(tick);
+      if (now - sceneLast < 30) return;
+      // Carry on from where it was after a pause, so nothing jumps
+      sceneT += Math.min(1, (now - sceneLast) / 1000) * sceneSpeed;
+      sceneLast = now;
+      drawFrame(sceneT);
+    };
+    sceneRaf = requestAnimationFrame(tick);
+  }
+  // Real time, or double speed to see more waves go by
+  const speedBtn = $('sea-speed');
+  speedBtn.addEventListener('click', () => {
+    sceneSpeed = sceneSpeed === 1 ? 2 : 1;
+    speedBtn.textContent = `Speed ${sceneSpeed}×`;
+    speedBtn.setAttribute('aria-label', sceneSpeed === 1 ? 'Playing at real speed. Tap for double speed' : 'Playing at double speed. Tap for real speed');
+  });
+  const showSpeed = () => { speedBtn.hidden = calmMotion.matches; };
+  calmMotion.addEventListener?.('change', () => { showSpeed(); drawSea(); });
+  showSpeed();
+  const showScene = on => {
+    sceneVisible = on;
+    if (on) { seaScene.unpauseAnimations?.(); runScene(); } else seaScene.pauseAnimations?.();
+  };
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => showScene(es[es.length - 1].isIntersecting)).observe(seaScene);
+  else showScene(true);
+
+  // BOM's Sydney Coast forecast for a day, if it covers that day
+  function bomDay(key) {
+    const area = feed?.data.bom?.areas?.find(a => /^Sydney Coast/i.test(a.name));
+    const [weekday, date, month] = [{ weekday: 'long' }, { day: 'numeric' }, { month: 'short' }].map(o => dayName(key, o));
+    return area?.periods.find(x => {
+      const [w, d, mon] = x.label.split(/\s+/);
+      return w === weekday && d === date && (mon || '').slice(0, 3) === month.slice(0, 3);
+    });
+  }
+
+  // The official forecast for the chosen day, next to the model's numbers
+  function renderSeaBom(key) {
+    const p = bomDay(key);
+    $('sea-warning').hidden = !p?.warning;
+    $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
+    const box = $('sea-bom');
+    box.replaceChildren();
+    $('sea-bom-box').hidden = !p;
+    if (!p) return;
+    const wrap = el('div', 'bom-period');
+    wrap.append(el('div', 'bom-when', `BOM for Sydney Coast, ${p.label}`));
+    [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')]].filter(([, v]) => v).forEach(([k, v]) => {
+      const row = el('p');
+      row.append(el('strong', null, k + ': '), v);
+      wrap.append(row);
+    });
+    box.append(wrap);
+  }
+
+  const seaStep = pos => {
+    const day = sea?.days.find(d => d.key === seaPick.day) || sea?.days[0];
+    if (!day?.hours[pos]) return;
+    seaPick.day = day.key;
+    seaPick.hour = day.hours[pos].hour;
+    drawSea();
+  };
+  seaRange.addEventListener('input', () => seaStep(+seaRange.value));
+  $('sea-prev').addEventListener('click', () => seaStep(+seaRange.value - 1));
+  $('sea-next').addEventListener('click', () => seaStep(+seaRange.value + 1));
+  seaDays.addEventListener('change', e => {
+    seaPick.day = e.target.value === sea.today ? null : e.target.value;
+    seaPick.hour = null; // today opens at now, other days at 08:00
+    drawSea();
+  });
 
   // Horizontal hour-by-hour strip, like Windy's bottom panel
   function renderStrip(h, m, start, tide) {
@@ -405,7 +786,7 @@
         const box = el('div', 'bom-period');
         box.append(el('div', 'bom-when', p.label));
         if (p.warning) box.append(el('div', 'bom-warning', '⚠️ ' + p.warning));
-        [['Winds', p.winds], ['Seas', p.seas], ['Swell', p.swell1], ['', p.swell2], ['Weather', p.weather], ['Caution', p.caution]]
+        [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', p.swell1], ['', p.swell2], ['Weather', inUnits(p.weather)], ['Caution', inUnits(p.caution)]]
           .filter(([, v]) => v)
           .forEach(([k, v]) => {
             const row = el('p');
@@ -487,7 +868,8 @@
     };
     feedP.then(d => {
       const fm = feedModel(d);
-      if (fm && Date.now() - fm.at < 90 * 60000) { useModel(fm.data, fm.at); return; }
+      // A copy without wave heights (published by an older workflow) can't draw the sea: ask directly
+      if (fm?.data.sea.hourly.wave_height && Date.now() - fm.at < 90 * 60000) { useModel(fm.data, fm.at); return; }
       return loadModel()
         .then(data => useModel(data, Date.now()))
         .catch(() => {
@@ -509,6 +891,7 @@
           again.type = 'button';
           again.addEventListener('click', () => { wxNow.replaceChildren(el('p', 'muted', 'Loading forecast…')); load(true); });
           wxNow.replaceChildren(msg, again);
+          $('sea-empty').textContent = 'Wave forecast not available yet.';
           markReady('model');
         });
     });

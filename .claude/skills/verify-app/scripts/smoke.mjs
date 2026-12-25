@@ -66,13 +66,13 @@ const forecastFixture = {
   current: { wind_speed_10m: 14, wind_direction_10m: 22, wind_gusts_10m: 20, temperature_2m: 22 },
   hourly: { time: hours, wind_speed_10m: hours.map((_, i) => i === 6 ? 28 : 15), wind_direction_10m: hours.map(() => 22),
             wind_gusts_10m: hours.map(() => 22), precipitation: hours.map((_, i) => i === 8 ? 1.2 : 0),
-            temperature_2m: hours.map(() => 22), weather_code: hours.map((_, i) => i % 3 === 0 ? 0 : 3),
+            uv_index: hours.map(() => 11), temperature_2m: hours.map(() => 22), weather_code: hours.map((_, i) => i % 3 === 0 ? 0 : 3),
             // night from 19:00 to 06:00 local
             is_day: hours.map(t => { const hr = +t.slice(11, 13); return hr >= 6 && hr < 19 ? 1 : 0; }) }
 };
 const marineFixture = {
   hourly: { time: hours, wave_height: hours.map(() => 1.6), swell_wave_height: hours.map(() => 1.2),
-            swell_wave_direction: hours.map(() => 180), swell_wave_period: hours.map(() => 9), sea_surface_temperature: hours.map(() => 20.5),
+            swell_wave_direction: hours.map(() => 180), swell_wave_period: hours.map(() => 9), wave_period: hours.map(() => 9), sea_surface_temperature: hours.map(() => 20.5),
             // ~12.4 h tide cycle, rising at the current hour
             sea_level_height_msl: hours.map((_, i) => Math.sin((i - 2) * 2 * Math.PI / 12.4) * 0.8) }
 };
@@ -94,10 +94,12 @@ await context.addInitScript(fakeSpeech);
 await context.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
 await context.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
 // Published weather.json (BOM forecast + warnings) from the weather-data branch
+const todayLabel = [{ weekday: 'long' }, { day: 'numeric' }, { month: 'short' }]
+  .map(o => new Date().toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', ...o })).join(' ');
 const feedFixture = {
   updated: new Date().toISOString(), errors: [],
   bom: { issued: 'Sat 10:00', areas: [{ name: 'Sydney Coast: Broken Bay to Port Hacking', synoptic: '',
-    periods: [{ label: 'Saturday 31 Oct', warning: 'Strong Wind Warning for Saturday for Sydney Coast', winds: 'Northerly 20 to 25 knots.', seas: '1.5 to 2 metres.', swell1: 'Southerly 1 to 1.5 metres.', swell2: '', weather: 'Partly cloudy.', caution: '' }] }] },
+    periods: [{ label: todayLabel, warning: 'Strong Wind Warning for Saturday for Sydney Coast', winds: 'Northerly 20 to 25 knots.', seas: '1.5 to 2 metres.', swell1: 'Southerly 1 to 1.5 metres.', swell2: '', weather: 'Partly cloudy.', caution: '' }] }] },
   warnings: [
     { title: 'Strong Wind Warning for Saturday for Sydney Coast', area: 'Sydney Coast: Broken Bay to Port Hacking', source: 'BOM coastal waters forecast' },
     { title: 'Strong Wind Warning for Saturday for Illawarra Coast', area: 'Illawarra Coast: Port Hacking to Ulladulla', source: 'BOM coastal waters forecast' },
@@ -193,6 +195,9 @@ await check('records an entry with formatting and local-word corrections', async
 await check('voice entries get a GPS position and nearest landmark', async () => {
   await page.waitForFunction(() => document.querySelector('.log-entry:last-child .pos'), null, { timeout: 5000 });
   const pos = await page.textContent('.log-entry:last-child .pos');
+  // The crew want the log compact: spacing around an entry's own lines stays small
+  const spare = await page.$eval('.log-entry:last-child', e => e.offsetHeight - ['.timestamp', '.text', '.pos'].reduce((h, q) => h + e.querySelector(q).getBoundingClientRect().height, 0));
+  assert(spare < 28, `log entry has ${spare}px of spare height`);
   assert(/33°58\.\d{3}′S 151°16\.\d{3}′E/.test(pos) && /NM \d{3}°T from|at /.test(pos), `pos "${pos}"`);
 });
 
@@ -416,6 +421,7 @@ await check('weather: when the forecast service never answers, it says so (not "
   await p5.click('[data-tab="weather"]');
   await p5.waitForSelector('#wx-now .wx-retry', { timeout: 15000 });
   const msg = await p5.textContent('#wx-now');
+  assert(/not available yet/.test(await p5.textContent('#sea-empty')), 'boating forecast stuck on loading');
   assert(!/no signal/i.test(msg) && /didn't answer/.test(msg), `message: "${msg}"`);
   // Service back: Try again now loads it
   up = true;
@@ -444,6 +450,22 @@ await check('weather: forecast comes from weather.json, with no call to Open-Met
   await ctx6.close();
 });
 
+await check('weather: a weather.json without wave heights falls back to asking directly', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
+  await c.addInitScript(fakeSpeech);
+  await c.addInitScript(() => localStorage.setItem('surfPatrolShift', JSON.stringify({ duty: 'Patrol', dutyOther: '', date: '2026-10-31', skipper: 'A', driver: 'B', crew: [], loggedOff: [] })));
+  await c.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
+  await c.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
+  await c.route(/windy\.com/, r => r.abort());
+  const { wave_height, ...noWaves } = marineFixture.hourly;
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx: forecastFixture, sea: { hourly: noWaves } } } }));
+  const p = await c.newPage();
+  await p.goto(url);
+  await p.click('[data-tab="weather"]');
+  await p.waitForSelector('#sea-body:not([hidden])', { timeout: 6000 });
+  await c.close();
+});
+
 await check('wind map loads when the app opens on the Weather tab', async () => {
   const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
   await ctx3.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
@@ -470,6 +492,143 @@ await check('tide prediction: Saturday 31 Oct high at about 12:56 at Fort Deniso
   const high = turns.find(t => t.type === 'high');
   const mins = (Date.parse(high.at) - Date.parse('2026-10-31T12:56:00+11:00')) / 60000;
   assert(Math.abs(mins) <= 5, `high predicted at ${high.at}`);
+});
+
+await check('coastal boating forecast: days, time slider, wave height and BOM for the day', async () => {
+  const days = await page.locator('.sea-day').count();
+  assert(days >= 2, `${days} days`);
+  const text = await page.textContent('#sea-text');
+  assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
+  assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
+  assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
+  assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
+  assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
+  await page.click('#sea-bom-box summary');
+  assert(await page.isVisible('#sea-bom'), 'BOM forecast does not open');
+  assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
+  assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
+  assert((await page.textContent('#panel-info')).includes('7.6 m Noosa Cat'), 'boat length should match the Info tab');
+  await page.click('.sea-day:nth-child(2)');
+  assert(/08:00$/.test(await page.textContent('#sea-hour')), 'next day does not open at 08:00');
+  assert(/Manageable/.test(await page.textContent('#sea-rating')), 'no warning tomorrow: 1.6 m is green');
+  assert(!(await page.isVisible('#sea-warning')), "today's warning shown on tomorrow");
+  await page.click('#sea-next');
+  assert(/09:00$/.test(await page.textContent('#sea-hour')), 'later button');
+  await page.locator('#sea-range').fill('0');
+  assert(/00:00$/.test(await page.textContent('#sea-hour')), 'slider');
+  assert(await page.isDisabled('#sea-prev'), 'earlier button not disabled at midnight');
+  const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
+  assert(!small, `${small} controls under 48px`);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
+  assert(/Biggest this day/.test(text), 'biggest waves of the day missing');
+  const pic = await page.textContent('#sea-scene');
+  assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
+  await page.click('#sea-speed');
+  assert(/2×/.test(await page.textContent('#sea-speed')), 'speed button');
+  assert(/Malabar offshore/.test(await page.textContent('.sea-place')), 'location missing');
+  assert(await page.evaluate(() => document.querySelector('.sea-view').nextElementSibling.classList.contains('sea-time')), 'time slider should sit right under the picture');
+  await page.click('#sea-speed');
+  assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
+  // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
+  const rainHour = +hours[8].slice(11, 13), sameDay = hours[8].slice(0, 10) === hours[2].slice(0, 10);
+  await page.click(`.sea-day:nth-child(${sameDay ? 1 : 2})`);
+  const first = sameDay ? Math.max(0, +hours.find(t => t.slice(0, 10) === hours[8].slice(0, 10)).slice(11, 13)) : 0;
+  await page.locator('#sea-range').fill(String(rainHour - first));
+  assert(await page.locator('#sea-scene .s-rain').count() > 0, 'rain not drawn');
+  await page.click('#sea-next');
+  assert(await page.locator('#sea-scene .s-rain').count() === 0, 'rain drawn in a dry hour');
+  await page.click('.sea-day:nth-child(1)');
+});
+
+await check('coastal boating forecast: green, yellow and red at the limits, and the boat flips on red', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Australia/Sydney' });
+  // Tomorrow, hour by hour: [waves m, wind kn, rating]
+  const day = hours.find(t => t.slice(0, 10) > hours[2].slice(0, 10)).slice(0, 10);
+  const cases = [[2.4, 10, 'Manageable'], [2.5, 10, 'Risky'], [3.4, 10, 'Risky'], [3.5, 10, 'Dangerous'], [0.4, 18, 'Risky'], [0.4, 26, 'Dangerous'], [0.4, 17, 'Manageable']];
+  const at = t => t.slice(0, 10) === day ? cases[+t.slice(11, 13)] : null;
+  const wx = { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: hours.map(t => at(t)?.[1] ?? 10) } };
+  const gale = JSON.parse(JSON.stringify(feedFixture));
+  gale.bom.areas[0].periods[0].warning = 'Gale Warning for Sydney Coast';
+  const sea = { hourly: { ...marineFixture.hourly, wave_height: hours.map(t => at(t)?.[0] ?? 0.5) } };
+  await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...gale, model: { at: new Date().toISOString(), wx, sea } } }));
+  const p = await c.newPage();
+  await p.goto(page.url());
+  await p.waitForSelector('.sea-day', { state: 'attached' });
+  assert(/Dangerous/.test(await p.textContent('#sea-rating')) && /gale warning/.test(await p.textContent('#sea-why')), 'a gale warning day should be red');
+  const got = await p.evaluate(({ day, n }) => {
+    document.querySelector(`.sea-day input[value="${day}"]`).click();
+    const range = document.getElementById('sea-range');
+    return Array.from({ length: n }, (_, i) => {
+      range.value = i; range.dispatchEvent(new Event('input'));
+      return [document.getElementById('sea-rating').textContent.slice(2), !!document.querySelector('.s-capsized'), document.getElementById('sea-ride').textContent];
+    });
+  }, { day, n: cases.length });
+  cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
+  assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Extreme/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
+
+  // The crew's wording: no ramp advice, and no outside source named in the conditions
+  const words = await p.evaluate(() => ['sea-why', 'sea-ride', 'sea-text', 'sea-limits'].map(id => document.getElementById(id).textContent).join(' '));
+  assert(!/BOM|NSW|WA |Transport|Maritime|Deckee/.test(words), `source named: ${words}`);
+  assert(!/\bramp\b|Botany/i.test(await p.textContent('#sea-card')), 'ramp advice still there');
+
+  // Morning and afternoon keep their own colours: tomorrow's test data is dangerous early, calm after noon
+  const halves = await p.$$eval('.sea-day:nth-child(2) .sea-halves i', els => els.map(e => `${e.textContent.trim()} ${e.className}`));
+  assert(halves[0] === 'morning Dangerous rate-danger' && halves[1] === 'afternoon Manageable rate-ok', `day tile ${halves}`);
+
+  // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
+  await p.click('#start-btn');
+  await p.click('[data-tab="weather"]');
+  await p.locator('#sea-scene').scrollIntoViewIfNeeded();
+  const { drawn, forecast } = await p.evaluate(async () => {
+    const range = document.getElementById('sea-range');
+    range.value = 3; range.dispatchEvent(new Event('input', { bubbles: true }));
+    const real = window.requestAnimationFrame; let next;
+    window.requestAnimationFrame = f => { next = f; return 1; };
+    await new Promise(r => setTimeout(r, 200));
+    const el = document.querySelector('#sea-scene .s-water'), v = [];
+    for (let s = 0; s < 600; s += 0.2) { next(1e8 + s * 1000); v.push(+el.getAttribute('d').split(/[ML]/)[31].split(' ')[1]); }
+    window.requestAnimationFrame = real; real(next);
+    const mean = v.reduce((a, b) => a + b) / v.length;
+    // A wave counts once it clears the mean by a margin, so chop isn't counted
+    const band = (Math.max(...v) - Math.min(...v)) * 0.1; let waves = 0, high = false;
+    v.forEach(y => { if (!high && y < mean - band) { high = true; waves++; } else if (high && y > mean + band) high = false; });
+    return { drawn: 600 / waves, forecast: +document.getElementById('sea-text').textContent.match(/about (\d+) seconds apart/)[1] };
+  });
+  assert(Math.abs(drawn - forecast) <= forecast * 0.15, `waves drawn every ${drawn.toFixed(1)} s, forecast ${forecast} s`);
+  await c.close();
+});
+
+await check('coastal boating forecast: the sea moves, breaks in wind, and stops when off screen', async () => {
+  const svg = page.locator('#sea-scene'), water = () => page.getAttribute('#sea-scene .s-water', 'd');
+  await svg.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const a = await water(), boatA = await page.getAttribute('.s-boat', 'transform');
+  await page.waitForTimeout(600);
+  assert(a !== await water() && boatA !== await page.getAttribute('.s-boat', 'transform'), 'sea or boat not moving');
+  assert(!/NaN|undefined/.test(a + boatA), 'bad path');
+  assert((await page.getAttribute('.s-foam', 'd')).length > 0, 'no whitecaps in 15 kn');
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const b = await water();
+  await page.waitForTimeout(400);
+  assert(b === await water(), 'still drawing while off screen');
+  await page.evaluate(() => scrollTo(0, 0));
+});
+
+await check('coastal boating forecast: older saved data without wave heights says so', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { wave_height, ...old } = marineFixture.hourly;
+  await c.route('**/*.open-meteo.com/**', r => r.abort('connectionreset'));   // and asking directly fails too
+  await c.route('**/api.open-meteo.com/**', r => r.abort('connectionreset'));
+  await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx: forecastFixture, sea: { hourly: old } } } }));
+  const p = await c.newPage();
+  await p.goto(page.url());
+  await p.waitForFunction(() => /not available yet/.test(document.getElementById('sea-empty').textContent), null, { timeout: 6000 });
+  assert(await p.locator('#wx-now .tile').count() >= 6, 'tiles missing');
+  await c.close();
 });
 
 await check('weather tab: 24-hour strip with coloured wind', async () => {
@@ -501,11 +660,19 @@ await check('wind units switch to km/h and are remembered', async () => {
   await page.click('#wind-unit label:has-text("km/h")');
   assert((await page.textContent('#wx-now')).includes('26 km/h NNE'), 'tiles not in km/h');
   assert((await page.textContent('.strip .row-wind th')).includes('km/h'), 'strip not in km/h');
+  for (const id of ['#sea-card', '#bom-card']) {
+    // textContent, minus the "converted from knots" label
+    const text = (await page.textContent(id)).replace('(converted from knots)', '');
+    assert(/Northerly 35 to 45 km\/h/.test(text), `${id}: BOM winds not in km/h`);
+    assert(!/\d+ ?(kn|knots)\b/.test(text), `${id} still has knots: ${text.match(/.{20}\d+ ?(kn|knots)\b/)}`);
+  }
+  assert(/33 km\/h of wind.*48 km\/h of wind/.test(await page.textContent('#sea-limits')), 'limits not in km/h');
   await page.reload();
   await page.click('[data-tab="weather"]');
   await page.waitForSelector('.tile', { timeout: 5000 });
   assert((await page.textContent('#wx-now')).includes('26 km/h'), 'units not remembered');
   await page.click('#wind-unit label:has-text("knots")');
+  assert(/Northerly 20 to 25 knots/.test(await page.textContent('#sea-card')) && /18 kn of wind/.test(await page.textContent('#sea-limits')), 'not back in knots');
 });
 
 await check('live map: one Windy map whose layer follows the pills; full screen', async () => {
@@ -846,6 +1013,7 @@ await shoot('recording.png', async () => {
 });
 try { await page.evaluate(() => window.__speech.say('jet ski broken down east of boora point')); await stopRec(); } catch { /* optional */ }
 await shoot('weather.png', async () => { await page.click('[data-tab="weather"]'); });
+await shoot('sea.png', async () => { await page.locator('#sea-card').evaluate(e => e.scrollIntoView()); await page.evaluate(() => scrollBy(0, -130)); });
 await shoot('info.png', async () => { await page.click('[data-tab="info"]'); });
 await shoot('crew-edit.png', async () => { await page.click('[data-tab="log"]'); await page.click('#shift-summary'); });
 await shoot('log-ipad.png', async () => { await page.setViewportSize({ width: 820, height: 1180 }); await page.click('#start-cancel'); });
