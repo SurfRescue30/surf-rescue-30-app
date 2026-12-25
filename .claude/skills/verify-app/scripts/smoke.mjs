@@ -450,6 +450,22 @@ await check('weather: forecast comes from weather.json, with no call to Open-Met
   await ctx6.close();
 });
 
+await check('weather: a weather.json without wave heights falls back to asking directly', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
+  await c.addInitScript(fakeSpeech);
+  await c.addInitScript(() => localStorage.setItem('surfPatrolShift', JSON.stringify({ duty: 'Patrol', dutyOther: '', date: '2026-10-31', skipper: 'A', driver: 'B', crew: [], loggedOff: [] })));
+  await c.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
+  await c.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
+  await c.route(/windy\.com/, r => r.abort());
+  const { wave_height, ...noWaves } = marineFixture.hourly;
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx: forecastFixture, sea: { hourly: noWaves } } } }));
+  const p = await c.newPage();
+  await p.goto(url);
+  await p.click('[data-tab="weather"]');
+  await p.waitForSelector('#sea-body:not([hidden])', { timeout: 6000 });
+  await c.close();
+});
+
 await check('wind map loads when the app opens on the Weather tab', async () => {
   const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
   await ctx3.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
@@ -604,6 +620,8 @@ await check('coastal boating forecast: the sea moves, breaks in wind, and stops 
 await check('coastal boating forecast: older saved data without wave heights says so', async () => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const { wave_height, ...old } = marineFixture.hourly;
+  await c.route('**/*.open-meteo.com/**', r => r.abort('connectionreset'));   // and asking directly fails too
+  await c.route('**/api.open-meteo.com/**', r => r.abort('connectionreset'));
   await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
   await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx: forecastFixture, sea: { hourly: old } } } }));
   const p = await c.newPage();

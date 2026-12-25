@@ -868,7 +868,8 @@
     };
     feedP.then(d => {
       const fm = feedModel(d);
-      if (fm && Date.now() - fm.at < 90 * 60000) { useModel(fm.data, fm.at); return; }
+      // A copy without wave heights (published by an older workflow) can't draw the sea: ask directly
+      if (fm?.data.sea.hourly.wave_height && Date.now() - fm.at < 90 * 60000) { useModel(fm.data, fm.at); return; }
       return loadModel()
         .then(data => useModel(data, Date.now()))
         .catch(() => {
