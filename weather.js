@@ -310,12 +310,17 @@
   // Green / yellow / red from the limits in config.js, worse of waves and wind.
   // Compared as displayed (1 decimal, whole knots) so the number and colour agree
   const RATINGS = [{ id: 'ok', word: 'Manageable', icon: '✓' }, { id: 'risky', word: 'Risky', icon: '!' }, { id: 'danger', word: 'Dangerous', icon: '✕' }];
-  function seaRating(hs, kn) {
+  // The model can sit well under BOM's wind in a gale, so a day with a BOM wind
+  // warning is never green
+  const WIND_WARNING = /(strong wind|gale|storm force|hurricane force) warning/i;
+  function seaRating(hs, kn, warned) {
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const waves = +hs.toFixed(1), wnd = Math.round(kn || 0);
     const over = l => [waves >= l.waves && 'waves', wnd >= l.wind && 'wind'].filter(Boolean);
     const red = over(dangerous), yellow = over(risky);
-    return red.length ? { level: 2, why: red } : { level: yellow.length ? 1 : 0, why: yellow };
+    if (red.length) return { level: 2, why: red };
+    if (!yellow.length && warned) yellow.push('warning');
+    return { level: yellow.length ? 1 : 0, why: yellow };
   }
   const uvWord = v => v < 3 ? 'Low' : v < 6 ? 'Moderate' : v < 8 ? 'High' : v < 11 ? 'Very high' : 'Extreme';
   const dayName = (key, opts) => new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', ...opts });
@@ -324,12 +329,12 @@
     const h = model.data.wx.hourly, m = model.data.sea.hourly;
     const seaAt = new Map(m.time.map((t, j) => [t, j]));
     const today = sydneyKey(new Date()).slice(0, 10);
-    const byDay = new Map();
+    const byDay = new Map(), warned = new Map();
     h.time.forEach((t, i) => {
       const j = seaAt.get(t), key = t.slice(0, 10);
       if (key < today || m.wave_height?.[j] == null) return;
-      if (!byDay.has(key)) byDay.set(key, []);
-      byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i]) });
+      if (!byDay.has(key)) { byDay.set(key, []); warned.set(key, WIND_WARNING.test(bomDay(key)?.warning || '')); }
+      byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i], warned.get(key)) });
     });
     const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: hours.reduce((a, b) => b.hs > a.hs ? b : a) }));
     $('sea-body').hidden = !days.length;
@@ -390,7 +395,7 @@
     badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
     $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
-      : 'Why: ' + why.map(w => w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+      : 'Why: ' + why.map(w => w === 'warning' ? 'BOM has a wind warning for this day' : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
     $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m. ` +
       `The biggest are ${fmt(max / APP_CONFIG.boat.length, 1)} times the length of our ${APP_CONFIG.boat.length} m boat. ` +
@@ -405,6 +410,9 @@
         Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
+    const { risky, dangerous } = APP_CONFIG.seaLimits;
+    const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
+    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. Never green on a day with a BOM wind warning. The skipper decides.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
@@ -434,6 +442,23 @@
     return art;
   }
 
+  // Surf Rescue 30, from photos of the boat: 100 units long, bow to the right,
+  // waterline at 0. White lower hull, red and yellow checks, yellow topsides
+  // and cabin, black window surround, twin black outboards.
+  const BOAT_ART = '<defs><pattern id="sr30-checks" width="6" height="6" patternUnits="userSpaceOnUse">' +
+    '<rect width="6" height="6" fill="#FFD700"/><path fill="#CC2200" d="M0 0h3v3H0zM3 3h3v3H3z"/></pattern></defs>' +
+    '<path class="s-boat-black" d="M-6 -23Q-6 -26 -2 -26H3V-12H1V9H-3V-12H-6Z"/>' +
+    '<path class="s-boat-line" d="M35 -44L25 -64M40 -44L31 -60M76 -26L84 -36H102L100 -28M92 -36V-28M7 -24V-30H28"/>' +
+    '<path class="s-boat-yellow" d="M32 -23L29 -40L26 -44H61Q64 -44 66 -41L82 -25Z"/>' +
+    '<path class="s-boat-black" d="M37 -28L34 -41H61L75 -28Z"/>' +
+    '<path class="s-boat-glass" d="M41 -30L39 -39H51V-30ZM53 -30V-39H60L69 -30Z"/>' +
+    '<path class="s-boat-roof" d="M35 -47H57V-44H35Z"/>' +
+    '<path class="s-boat-hull" d="M4 -18H70Q88 -18 99 -22Q95 -6 79 3Q73 7 62 7H4Z"/>' +
+    '<path fill="url(#sr30-checks)" d="M4 -18H70Q88 -18 99 -22Q97 -15 94 -11Q82 -9 70 -9H4Z"/>' +
+    '<path class="s-boat-yellow" d="M4 -25H72L103 -28Q102 -24 99 -21Q88 -17 70 -17H4Z"/>' +
+    '<path class="s-boat-strake" d="M4 -17H70Q88 -17 99 -21M4 -4H84"/>' +
+    '<text class="s-boat-name" x="20" y="-19">SURF RESCUE</text>';
+
   // One wavelength fills the picture and passes in the real wave period, with
   // our boat riding it, upside down when the hour is rated dangerous. Heights and boat share the metre scale; the distance
   // between crests doesn't (real ones are 100 m or more apart).
@@ -456,7 +481,7 @@
     const L = APP_CONFIG.boat.length * unit;
     const boat = `<g transform="translate(${W / 2} ${y(hs).toFixed(1)})">${anim('translate', steps.map(x => `${W / 2} ${y(at(x)).toFixed(1)}`).join(';'))}` +
       `<g>${anim('rotate', steps.map(x => tilt(x).toFixed(1)).join(';'))}<g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">` +
-      '<path class="s-boat-cabin" d="M34 -14V-34H56L62 -14Z"/><path class="s-boat-hull" d="M2 -15H76Q92 -17 100 -24Q95 -2 76 5H6Z"/><path class="s-boat-tube" d="M2 -13H78Q91 -15 98 -20"/></g></g></g>';
+      BOAT_ART + '</g></g></g>';
 
     // Numbers only from here down: nothing from the network goes in as text
     seaScene.setAttribute('class', sky.night ? 'is-night' : sky.code >= 3 ? 'is-grey' : '');
@@ -469,14 +494,19 @@
       `<g transform="translate(${W - 96} ${Math.min(y(max) + 5, FLOOR - 16).toFixed(1)})"><rect class="s-tag" width="90" height="22" rx="5"/><text class="s-tag-text" x="45" y="16">Max ${fmt(max, 1)} m</text></g>`;
   }
 
-  // The official forecast for the chosen day, next to the model's numbers
-  function renderSeaBom(key) {
+  // BOM's Sydney Coast forecast for a day, if it covers that day
+  function bomDay(key) {
     const area = feed?.data.bom?.areas?.find(a => /^Sydney Coast/i.test(a.name));
     const [weekday, date, month] = [{ weekday: 'long' }, { day: 'numeric' }, { month: 'short' }].map(o => dayName(key, o));
-    const p = area?.periods.find(x => {
+    return area?.periods.find(x => {
       const [w, d, mon] = x.label.split(/\s+/);
       return w === weekday && d === date && (mon || '').slice(0, 3) === month.slice(0, 3);
     });
+  }
+
+  // The official forecast for the chosen day, next to the model's numbers
+  function renderSeaBom(key) {
+    const p = bomDay(key);
     $('sea-warning').hidden = !p?.warning;
     $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
     const box = $('sea-bom');

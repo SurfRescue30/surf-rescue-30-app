@@ -1469,9 +1469,15 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .is-night .s-max { stroke: var(--yellow); }
 .s-tag { fill: var(--navy); stroke: #FFFFFF; stroke-width: 1; }
 .s-tag-text { font-size: 13px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; }
-.s-boat-hull { fill: var(--red); stroke: #FFFFFF; stroke-width: 2; }
-.s-boat-tube { fill: none; stroke: var(--yellow); stroke-width: 6; stroke-linecap: round; }
-.s-boat-cabin { fill: #FFFFFF; stroke: var(--navy); stroke-width: 2; }
+.s-boat-hull { fill: #FFFFFF; stroke: var(--navy); stroke-width: 1; }
+.s-boat-yellow { fill: #FFD700; stroke: var(--navy); stroke-width: 0.8; stroke-linejoin: round; }
+.s-boat-black { fill: #16191D; }
+.s-boat-glass { fill: #8FB4CC; }
+.s-boat-roof { fill: #FFFFFF; stroke: var(--navy); stroke-width: 0.6; }
+.s-boat-line { fill: none; stroke: #16191D; stroke-width: 1.2; }
+.is-night .s-boat-line { stroke: #C9D6E5; }
+.s-boat-strake { fill: none; stroke: #16191D; stroke-width: 1.4; }
+.s-boat-name { font-size: 6px; font-weight: 900; fill: var(--red); letter-spacing: 0.3px; }
 .sea-state { font-size: 1.2rem; font-weight: 900; }
 .sea-time { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
 .sea-time button {

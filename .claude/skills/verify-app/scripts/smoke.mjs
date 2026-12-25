@@ -481,14 +481,16 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const text = await page.textContent('#sea-text');
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
-  assert(/Risky/.test(await page.textContent('#sea-rating')) && /waves around 1\.6 m/.test(await page.textContent('#sea-why')), 'rating at 1.6 m');
-  assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when only risky');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /BOM has a wind warning/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
+  assert(/Yellow from 2\.0 m waves or 17 kn.*red from 2\.7 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
+  assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
   assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');
   assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
   assert((await page.textContent('#panel-info')).includes('7.6 m Noosa Cat'), 'boat length should match the Info tab');
   await page.click('.sea-day:nth-child(2)');
   assert(/08:00$/.test(await page.textContent('#sea-hour')), 'next day does not open at 08:00');
+  assert(/Manageable/.test(await page.textContent('#sea-rating')), 'no warning tomorrow: 1.6 m is green');
   assert(!(await page.isVisible('#sea-warning')), "today's warning shown on tomorrow");
   await page.click('#sea-next');
   assert(/09:00$/.test(await page.textContent('#sea-hour')), 'later button');
@@ -515,7 +517,7 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Australia/Sydney' });
   // Tomorrow, hour by hour: [waves m, wind kn, rating]
   const day = hours.find(t => t.slice(0, 10) > hours[2].slice(0, 10)).slice(0, 10);
-  const cases = [[0.94, 10, 'Manageable'], [0.96, 10, 'Risky'], [1.6, 10, 'Risky'], [1.7, 10, 'Dangerous'], [0.5, 17, 'Risky'], [0.5, 26, 'Dangerous'], [0.5, 16, 'Manageable']];
+  const cases = [[1.9, 10, 'Manageable'], [2.0, 10, 'Risky'], [2.6, 10, 'Risky'], [2.7, 10, 'Dangerous'], [0.5, 17, 'Risky'], [0.5, 26, 'Dangerous'], [0.5, 16, 'Manageable']];
   const at = t => t.slice(0, 10) === day ? cases[+t.slice(11, 13)] : null;
   const wx = { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: hours.map(t => at(t)?.[1] ?? 10) } };
   const sea = { hourly: { ...marineFixture.hourly, wave_height: hours.map(t => at(t)?.[0] ?? 0.5) } };
