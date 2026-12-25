@@ -126,7 +126,7 @@ export const SCREENS = [
         data: 'Calculated on the phone, so it works without signal. Rise and set within a few minutes.',
         note: 'For night work, % lit and whether the moon is up tell you how dark it will be on the water.' },
       { selector: '#sea-card', title: 'Coastal Boating Forecast',
-        what: 'Five days of sea conditions off Malabar, hour by hour. A moving wave is drawn against a metre scale with our 7.6 m boat riding it at the same scale, under that hour's sky (sun, cloud, rain, storm or night), with a dashed line at the biggest single wave to expect, then the sea state in words, wind, waves, swell, tide, rain and UV for that hour, and the BOM forecast and any warning for that day.',
+        what: 'Five days of sea conditions off Malabar, hour by hour. A moving wave is drawn against a metre scale with our 7.6 m boat riding it at the same scale, under the sky for that hour (sun, cloud, rain, storm or night), with a dashed line at the biggest single wave to expect, then the sea state in words, wind, waves, swell, tide, rain and UV for that hour, and the BOM forecast and any warning for that day.',
         use: 'Tap a day (the number is its biggest waves; the two small bars are morning and afternoon), then drag the slider or tap ‹ › to change the hour. The blue bar shows the whole day: darker is bigger waves. Today opens at the current hour, other days at 08:00.',
         data: 'Open-Meteo wind and wave models; tide calculated on the phone; BOM coastal waters forecast for the days it covers.',
         note: 'It describes the sea and does not say whether to launch; that stays with the skipper. Models can read lower than BOM in heavy weather, so BOM is shown beside it.' },
