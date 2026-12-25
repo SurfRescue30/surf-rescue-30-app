@@ -94,10 +94,12 @@ await context.addInitScript(fakeSpeech);
 await context.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
 await context.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
 // Published weather.json (BOM forecast + warnings) from the weather-data branch
+const todayLabel = [{ weekday: 'long' }, { day: 'numeric' }, { month: 'short' }]
+  .map(o => new Date().toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', ...o })).join(' ');
 const feedFixture = {
   updated: new Date().toISOString(), errors: [],
   bom: { issued: 'Sat 10:00', areas: [{ name: 'Sydney Coast: Broken Bay to Port Hacking', synoptic: '',
-    periods: [{ label: 'Saturday 31 Oct', warning: 'Strong Wind Warning for Saturday for Sydney Coast', winds: 'Northerly 20 to 25 knots.', seas: '1.5 to 2 metres.', swell1: 'Southerly 1 to 1.5 metres.', swell2: '', weather: 'Partly cloudy.', caution: '' }] }] },
+    periods: [{ label: todayLabel, warning: 'Strong Wind Warning for Saturday for Sydney Coast', winds: 'Northerly 20 to 25 knots.', seas: '1.5 to 2 metres.', swell1: 'Southerly 1 to 1.5 metres.', swell2: '', weather: 'Partly cloudy.', caution: '' }] }] },
   warnings: [
     { title: 'Strong Wind Warning for Saturday for Sydney Coast', area: 'Sydney Coast: Broken Bay to Port Hacking', source: 'BOM coastal waters forecast' },
     { title: 'Strong Wind Warning for Saturday for Illawarra Coast', area: 'Illawarra Coast: Port Hacking to Ulladulla', source: 'BOM coastal waters forecast' },
@@ -416,6 +418,7 @@ await check('weather: when the forecast service never answers, it says so (not "
   await p5.click('[data-tab="weather"]');
   await p5.waitForSelector('#wx-now .wx-retry', { timeout: 15000 });
   const msg = await p5.textContent('#wx-now');
+  assert(/not available yet/.test(await p5.textContent('#sea-empty')), 'boating forecast stuck on loading');
   assert(!/no signal/i.test(msg) && /didn't answer/.test(msg), `message: "${msg}"`);
   // Service back: Try again now loads it
   up = true;
@@ -470,6 +473,49 @@ await check('tide prediction: Saturday 31 Oct high at about 12:56 at Fort Deniso
   const high = turns.find(t => t.type === 'high');
   const mins = (Date.parse(high.at) - Date.parse('2026-10-31T12:56:00+11:00')) / 60000;
   assert(Math.abs(mins) <= 5, `high predicted at ${high.at}`);
+});
+
+await check('coastal boating forecast: days, time slider, wave height and BOM for the day', async () => {
+  const days = await page.locator('.sea-day').count();
+  assert(days >= 2, `${days} days`);
+  const text = await page.textContent('#sea-text');
+  assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
+  assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
+  assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
+  await page.click('.sea-day:nth-child(2)');
+  assert(/08:00$/.test(await page.textContent('#sea-hour')), 'next day does not open at 08:00');
+  assert(!(await page.isVisible('#sea-warning')), "today's warning shown on tomorrow");
+  await page.click('#sea-next');
+  assert(/09:00$/.test(await page.textContent('#sea-hour')), 'later button');
+  await page.locator('#sea-range').fill('0');
+  assert(/00:00$/.test(await page.textContent('#sea-hour')), 'slider');
+  assert(await page.isDisabled('#sea-prev'), 'earlier button not disabled at midnight');
+  const small = await page.$$eval('#sea-card button, #sea-card input[type=range], .sea-day', els => els.filter(e => e.getBoundingClientRect().height < 48).length);
+  assert(!small, `${small} controls under 48px`);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
+  assert(/0\.7 times the length of our 4\.5 m boat/.test(text), 'boat comparison');
+  assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
+  // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
+  const rainHour = +hours[8].slice(11, 13), sameDay = hours[8].slice(0, 10) === hours[2].slice(0, 10);
+  await page.click(`.sea-day:nth-child(${sameDay ? 1 : 2})`);
+  const first = sameDay ? Math.max(0, +hours.find(t => t.slice(0, 10) === hours[8].slice(0, 10)).slice(11, 13)) : 0;
+  await page.locator('#sea-range').fill(String(rainHour - first));
+  assert(await page.locator('#sea-scene .s-rain').count() > 0, 'rain not drawn');
+  await page.click('#sea-next');
+  assert(await page.locator('#sea-scene .s-rain').count() === 0, 'rain drawn in a dry hour');
+  await page.click('.sea-day:nth-child(1)');
+});
+
+await check('coastal boating forecast: older saved data without wave heights says so', async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { wave_height, ...old } = marineFixture.hourly;
+  await c.route('**/embed.windy.com/**', r => r.fulfill({ body: '' }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, model: { at: new Date().toISOString(), wx: forecastFixture, sea: { hourly: old } } } }));
+  const p = await c.newPage();
+  await p.goto(page.url());
+  await p.waitForFunction(() => /not available yet/.test(document.getElementById('sea-empty').textContent), null, { timeout: 6000 });
+  assert(await p.locator('#wx-now .tile').count() >= 6, 'tiles missing');
+  await c.close();
 });
 
 await check('weather tab: 24-hour strip with coloured wind', async () => {
@@ -846,6 +892,7 @@ await shoot('recording.png', async () => {
 });
 try { await page.evaluate(() => window.__speech.say('jet ski broken down east of boora point')); await stopRec(); } catch { /* optional */ }
 await shoot('weather.png', async () => { await page.click('[data-tab="weather"]'); });
+await shoot('sea.png', async () => { await page.locator('#sea-card').evaluate(e => e.scrollIntoView()); await page.evaluate(() => scrollBy(0, -130)); });
 await shoot('info.png', async () => { await page.click('[data-tab="info"]'); });
 await shoot('crew-edit.png', async () => { await page.click('[data-tab="log"]'); await page.click('#shift-summary'); });
 await shoot('log-ipad.png', async () => { await page.setViewportSize({ width: 820, height: 1180 }); await page.click('#start-cancel'); });

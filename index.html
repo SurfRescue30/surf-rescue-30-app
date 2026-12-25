@@ -163,6 +163,29 @@
         <div id="wx-now"><p class="muted">Loading forecast…</p></div>
       </div>
 
+      <div class="card" id="sea-card">
+        <h2>Coastal Boating Forecast</h2>
+        <p class="muted" id="sea-empty">Loading forecast…</p>
+        <div id="sea-body" hidden>
+          <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
+          <div class="bom-warning" id="sea-warning" hidden></div>
+          <svg id="sea-scene" viewBox="0 0 360 190" role="img"></svg>
+          <p class="sea-state" id="sea-state"></p>
+          <p id="sea-text"></p>
+          <div class="sea-time">
+            <button type="button" id="sea-prev" aria-label="One hour earlier">‹</button>
+            <div class="sea-slide">
+              <output id="sea-hour" for="sea-range"></output>
+              <input type="range" id="sea-range" min="0" step="1" aria-label="Time of day" />
+            </div>
+            <button type="button" id="sea-next" aria-label="One hour later">›</button>
+          </div>
+          <div class="tiles" id="sea-tiles"></div>
+          <div id="sea-bom"></div>
+          <p class="muted small">Model forecast for just off Malabar; expect bigger seas further out. "Waves" is wind waves and swell together. The maximum is about twice that: an occasional single wave.</p>
+        </div>
+      </div>
+
       <div class="card">
         <h2>Next 24 hours</h2>
         <div id="wx-strip" class="strip-wrap"></div>

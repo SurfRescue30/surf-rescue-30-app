@@ -40,7 +40,7 @@ const fakeSpeech = () => {
   navigator.share = undefined;
 };
 
-const hours = Array.from({ length: 72 }, (_, i) => {
+const hours = Array.from({ length: 120 }, (_, i) => {
   const d = new Date(Date.now() + (i - 2) * 3600000);
   return d.toLocaleString('sv-SE', { timeZone: 'Australia/Sydney' }).slice(0, 13).replace(' ', 'T') + ':00';
 });
@@ -52,7 +52,8 @@ const forecast = {
             temperature_2m: hours.map((_, i) => Math.round(wave(i, 22, 3, 24))), weather_code: hours.map((_, i) => [1, 2, 3, 61, 3, 2][i % 6]) }
 };
 const marine = {
-  hourly: { time: hours, swell_wave_height: hours.map((_, i) => wave(i, 1.3, 0.3, 30)), swell_wave_direction: hours.map(() => 170),
+  hourly: { time: hours, wave_height: hours.map((_, i) => wave(i, 1.8, 0.5, 30)), wave_direction: hours.map(() => 160), wave_period: hours.map(() => 8),
+            swell_wave_height: hours.map((_, i) => wave(i, 1.3, 0.3, 30)), swell_wave_direction: hours.map(() => 170),
             swell_wave_period: hours.map(() => 9), sea_surface_temperature: hours.map(() => 20.5),
             sea_level_height_msl: hours.map((_, i) => +(Math.sin((i - 2) * 2 * Math.PI / 12.4) * 0.7).toFixed(2)) }
 };

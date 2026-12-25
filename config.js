@@ -6,6 +6,8 @@
 */
 const APP_CONFIG = {
   dataUrl: 'https://raw.githubusercontent.com/SurfRescue30/surf-rescue-30-app/weather-data/weather.json',
+  // Drawn to scale on the Coastal Boating Forecast wave (length in metres)
+  boat: { length: 4.5 },
   // Forecast point just offshore of Malabar, inside the patrol area
   forecastPoint: { lat: -33.97, lon: 151.27, name: 'off Malabar' }
 };
