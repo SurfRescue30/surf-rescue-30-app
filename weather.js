@@ -322,7 +322,7 @@
     [1.65, 'Hard going: solid water on the foredeck and over the windscreen.'],
     [1.9, 'Very slow, steering through waves one at a time.'],
     [2.2, 'Very slow, with big seas breaking aboard at times. Experienced skipper only.'],
-    [Infinity, 'Worse than anything the NSW boating guide describes for a boat this size.']];
+    [Infinity, 'Extreme for a boat this size: seas breaking aboard and very hard to control.']];
   const rideFor = hs => RIDES.find(([top]) => hs * 6 / APP_CONFIG.boat.length < top)[1];
   function seaRating(hs, kn, warned) {
     const { risky, dangerous } = APP_CONFIG.seaLimits;
@@ -407,7 +407,7 @@
     badge.textContent = `${RATINGS[level].icon} ${RATINGS[level].word}`;
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
     $('sea-why').textContent = !level ? 'Waves and wind are both under the yellow limits.'
-      : 'Why: ' + why.map(w => w === 'warning' ? `BOM has a ${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
     $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. The average wave is about ${fmt(hs * 0.63, 1)} m. ` +
       `Wind from the ${compass(h.wind_direction_10m[i])} at ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()}, gusting ${fmt(wind(h.wind_gusts_10m[i]))}. ` +
@@ -425,53 +425,9 @@
     $('sea-ride').textContent = rideFor(hs);
     const { risky, dangerous } = APP_CONFIG.seaLimits;
     const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
-    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A BOM strong wind warning makes the day at least yellow, a gale warning red. From WA Transport, NSW Maritime and BOM guides, at the upper end for an experienced crew. The skipper decides.`;
+    $('sea-limits').textContent = ` Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew. The skipper decides.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
-    renderLaunch(day, pos);
-  }
-
-  // Malabar or Botany ramp? Limits in config.js. 0 = fine, 1 = with care, 2 = no
-  function malabarAt(x) {
-    const h = model.data.wx.hourly, { minTide, careWaves, maxWaves, seWind } = APP_CONFIG.launch;
-    const tide = Tide.height(sydneyMs(h.time[x.i])), waves = +x.hs.toFixed(1), dir = h.wind_direction_10m[x.i];
-    const no = [], care = [];
-    if (tide < minTide) no.push(`the tide is too low (${fmt(tide, 1)} m)`);
-    else if (tide < minTide + 0.2) care.push(`the tide is low (${fmt(tide, 1)} m)`);
-    if (waves >= maxWaves) no.push(`waves around ${fmt(waves, 1)} m roll into Long Bay`);
-    else if (waves >= careWaves) care.push(`waves around ${fmt(waves, 1)} m can reach the ramp`);
-    // The model can read well under BOM, so BOM's biggest swell for the day counts
-    const bom = Math.max(0, ...((bomDay(h.time[x.i].slice(0, 10))?.swell1 || '').match(/\d+(\.\d+)?/g) || []).map(Number));
-    if (waves < maxWaves && bom >= maxWaves) care.push(`BOM has swell up to ${bom} m this day`);
-    if (dir >= 90 && dir <= 180 && h.wind_speed_10m[x.i] >= seWind) care.push(`the ${compass(dir)} wind blows into the bay`);
-    return no.length ? { level: 2, why: no } : { level: care.length ? 1 : 0, why: care };
-  }
-  function renderLaunch(day, pos) {
-    const { minTide, maxWaves, botanyNm } = APP_CONFIG.launch;
-    const x = day.hours[pos], here = malabarAt(x), clock = n => `${String(n.hour).padStart(2, '0')}:00`;
-    const ms = sydneyMs(model.data.wx.hourly.time[x.i]);
-    const tide = `Tide ${fmt(Tide.height(ms), 1)} m and ${Tide.height(ms + 1800000) > Tide.height(ms) ? 'rising' : 'falling'}.`;
-    const later = day.hours.slice(pos + 1), changes = later.find(n => (malabarAt(n).level === 2) !== (here.level === 2));
-    const botany = `Botany is inside the bay, so the ramp is more sheltered, but it's about ${botanyNm} NM by water to off Malabar and the sea outside the heads is the same.`;
-    const job = "If there's a job, it's the skipper's call";
-    let lead;
-    const text = [];
-    if (here.level === 2) {
-      lead = x.level === 2 ? 'Not a time to launch.' : 'Use Botany.';
-      if (x.level === 2) text.push(`${job}, and Botany is the safer ramp.`);
-      text.push(`Malabar is out: ${here.why.join(' and ')}.`, botany);
-      if (changes && changes.level < 2) text.push(`Malabar could work from about ${clock(changes)}.`);
-    } else {
-      lead = x.level === 2 ? 'Not a time to launch.' : here.level ? 'Malabar with care, or Botany.' : 'Malabar looks fine.';
-      if (x.level === 2) text.push(`${job}. Seas or wind offshore are rated dangerous.`);
-      if (here.level) text.push(`At Malabar, ${here.why.join(' and ')}.`, botany);
-      else if (x.level < 2) text.push("It's the shorter run.");
-      if (changes) text.push(`Malabar stops working around ${clock(changes)} because ${malabarAt(changes).why.join(' and ')}, so be back before then or come in at Botany.`);
-    }
-    $('sea-launch-text').replaceChildren(el('strong', null, lead), ` ${text.join(' ')} ${tide}`);
-    const chip = (name, level) => el('span', `sea-rating rate-${RATINGS[level].id}`, `${name}: ${['✓ OK', '! Care', '✕ No'][level]}`);
-    $('sea-ramps').replaceChildren(chip('Malabar', here.level), chip('Botany', x.level ? 1 : 0));
-    $('sea-launch-note').textContent = `Ramp limits are a starting guess, not yet set by the skipper: Malabar is ruled out below ${minTide} m of tide or from ${maxWaves} m waves. Look at the ramp before you commit. Tide is the Fort Denison prediction.`;
   }
 
   // The sky for that hour: sun or moon, cloud, rain leaning with the wind, storm

@@ -1481,11 +1481,6 @@ html:has(.place-sheet[open]) { overflow: hidden; }
 .s-arrow { fill: var(--yellow); }
 .s-light-white { fill: #FFFFFF; }
 .s-light-green { fill: #2BFF88; }
-.sea-launch { background-color: var(--white); border-radius: 8px; padding: 0.7rem 0.8rem; margin: 0.6rem 0; }
-.sea-launch h3 { margin: 0 0 0.4rem; }
-.sea-launch p { margin: 0.4rem 0 0; }
-.sea-ramps { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.sea-ramps .sea-rating { font-size: 1rem; }
 .s-boat-hull { fill: #FFFFFF; stroke: var(--navy); stroke-width: 1; }
 .s-boat-yellow { fill: #FFD700; stroke: var(--navy); stroke-width: 0.8; stroke-linejoin: round; }
 .s-boat-black { fill: #16191D; }

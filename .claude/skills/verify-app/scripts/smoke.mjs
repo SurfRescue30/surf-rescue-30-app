@@ -481,7 +481,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const text = await page.textContent('#sea-text');
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
-  assert(/Risky/.test(await page.textContent('#sea-rating')) && /BOM has a strong wind warning/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
   assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
@@ -543,25 +543,12 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
     });
   }, { day, n: cases.length });
   cases.forEach(([w, k, want], i) => assert(got[i][0] === want && got[i][1] === (want === 'Dangerous'), `${w} m ${k} kn: ${got[i]}`));
-  assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Worse than/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
+  assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Extreme/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
 
-  // Which ramp: low tide or big waves rule Malabar out; otherwise it's the shorter run
-  const ramps = await p.evaluate(() => {
-    const range = document.getElementById('sea-range'), real = Tide.height;
-    const see = (i, tide) => {
-      Tide.height = () => tide;
-      range.value = i; range.dispatchEvent(new Event('input'));
-      return document.getElementById('sea-ramps').textContent + ' ' + document.getElementById('sea-launch-text').textContent;
-    };
-    const out = [see(6, 1.4), see(6, 0.3), see(2, 1.4), see(3, 1.4)];
-    Tide.height = real;
-    return out;
-  });
-  assert(/Malabar: ✓ OK.*Malabar looks fine/.test(ramps[0]), ramps[0]);
-  assert(/Malabar: ✕ No.*Use Botany.*tide is too low \(0\.3 m\)/.test(ramps[1]), ramps[1]);
-  assert(/Malabar: ✕ No.*Use Botany.*3\.4 m roll into Long Bay/.test(ramps[2]), ramps[2]);
-  assert(/Not a time to launch.*Botany is the safer ramp/.test(ramps[3]), ramps[3]);
-  assert(/starting guess/.test(await p.textContent('#sea-launch-note')), 'ramp limits must say they are a guess');
+  // The crew's wording: no ramp advice, and no outside source named in the conditions
+  const words = await p.evaluate(() => ['sea-why', 'sea-ride', 'sea-text', 'sea-limits'].map(id => document.getElementById(id).textContent).join(' '));
+  assert(!/BOM|NSW|WA |Transport|Maritime|Deckee/.test(words), `source named: ${words}`);
+  assert(!/\bramp\b|Botany/i.test(await p.textContent('#sea-card')), 'ramp advice still there');
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');
