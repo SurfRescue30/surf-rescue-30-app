@@ -505,6 +505,8 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
   await page.click('#sea-speed');
   assert(/2×/.test(await page.textContent('#sea-speed')), 'speed button');
+  assert(/Malabar offshore/.test(await page.textContent('.sea-place')), 'location missing');
+  assert(await page.evaluate(() => document.querySelector('.sea-view').nextElementSibling.classList.contains('sea-time')), 'time slider should sit right under the picture');
   await page.click('#sea-speed');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
@@ -549,6 +551,10 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   const words = await p.evaluate(() => ['sea-why', 'sea-ride', 'sea-text', 'sea-limits'].map(id => document.getElementById(id).textContent).join(' '));
   assert(!/BOM|NSW|WA |Transport|Maritime|Deckee/.test(words), `source named: ${words}`);
   assert(!/\bramp\b|Botany/i.test(await p.textContent('#sea-card')), 'ramp advice still there');
+
+  // AM and PM keep their own colours: tomorrow's test data is dangerous early, calm after noon
+  const halves = await p.$$eval('.sea-day:nth-child(2) .sea-halves i', els => els.map(e => `${e.firstChild.textContent} ${e.className}`));
+  assert(halves[0] === 'AM rate-danger' && halves[1] === 'PM rate-ok', `day tile ${halves}`);
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');

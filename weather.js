@@ -377,9 +377,13 @@
         el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])), el('span', 'sea-day-max', `${fmt(d.peak.hs, 1)} m`));
       // Morning and afternoon at a glance, each at its worst
       const halves = el('span', 'sea-halves');
-      [d.hours.filter(x => x.hour < 12), d.hours.filter(x => x.hour >= 12)].forEach(half => {
-        const bar = el('i');
-        if (half.length) bar.className = `rate-${RATINGS[Math.max(...half.map(x => x.level))].id}`;
+      [['AM', d.hours.filter(x => x.hour < 12)], ['PM', d.hours.filter(x => x.hour >= 12)]].forEach(([name, half]) => {
+        const bar = el('i', null, name);
+        if (half.length) {
+          const rating = RATINGS[Math.max(...half.map(x => x.level))];
+          bar.className = `rate-${rating.id}`;
+          bar.append(el('span', 'visually-hidden', ` ${rating.word}`));
+        }
         halves.append(bar);
       });
       box.append(halves);
@@ -528,7 +532,7 @@
     // Numbers only from here down: nothing from the network goes in as text
     const L = APP_CONFIG.boat.length * unit, stormy = sky.code >= 95 || sky.rain >= 2;
     seaScene.setAttribute('class', sky.night ? 'is-night' : stormy ? 'is-grey is-storm' : sky.code >= 3 ? 'is-grey' : '');
-    seaScene.setAttribute('aria-label', `Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, average ${fmt(hs * 0.63, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}. Wind from the ${compass(sky.dir)} at ${fmt(wind(sky.wind))} ${windLabel()}`);
+    seaScene.setAttribute('aria-label', `Malabar offshore, ${$('sea-hour').textContent}. Waves around ${fmt(hs, 1)} metres, single waves up to ${fmt(max, 1)} metres, average ${fmt(hs * 0.63, 1)} metres, drawn to scale with a ${APP_CONFIG.boat.length} metre boat${capsized ? ' upside down' : ''}. Wind from the ${compass(sky.dir)} at ${fmt(wind(sky.wind))} ${windLabel()}`);
     seaScene.innerHTML = `<rect class="s-sky" width="${W}" height="190"/>${skyArt(sky, calmMotion.matches)}<rect class="s-flash" width="${W}" height="190" opacity="0"/>` +
       `<g class="s-boat"><g class="${capsized ? 's-capsized' : ''}" transform="scale(${(L / 100).toFixed(3)}) translate(-50 ${capsized ? '-10) scale(1 -1' : '0'})">${BOAT_ART}${sky.night ? '<circle class="s-light-white" cx="46" cy="-50" r="3"/><circle class="s-light-green" cx="95" cy="-29" r="3.5"/>' : ''}</g></g>` +
       '<defs><linearGradient id="sea-deep" x1="0" y1="0" x2="0" y2="1"><stop class="s-water-top" offset="0"/><stop class="s-water-deep" offset="1"/></linearGradient></defs>' +
@@ -606,7 +610,7 @@
   const speedBtn = $('sea-speed');
   speedBtn.addEventListener('click', () => {
     sceneSpeed = sceneSpeed === 1 ? 2 : 1;
-    speedBtn.textContent = `▶▶ ${sceneSpeed}×`;
+    speedBtn.textContent = `Speed ${sceneSpeed}×`;
     speedBtn.setAttribute('aria-label', sceneSpeed === 1 ? 'Playing at real speed. Tap for double speed' : 'Playing at double speed. Tap for real speed');
   });
   const showSpeed = () => { speedBtn.hidden = calmMotion.matches; };
@@ -638,7 +642,7 @@
     box.replaceChildren();
     if (!p) return;
     const wrap = el('div', 'bom-period');
-    wrap.append(el('div', 'bom-when', `BOM for ${p.label}`));
+    wrap.append(el('div', 'bom-when', `BOM for Sydney Coast, ${p.label}`));
     [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')]].filter(([, v]) => v).forEach(([k, v]) => {
       const row = el('p');
       row.append(el('strong', null, k + ': '), v);
