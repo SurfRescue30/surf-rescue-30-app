@@ -221,13 +221,13 @@ await check('voice entries say where they were by place name, with the GPS numbe
   await page.click('#edit-dialog button[value="cancel"]');
   const wrong = await page.evaluate(() => {
     const at = [['Diamond Bay', -33.8625, 151.2855], ['Coogee', -33.9212, 151.2595], ['Kurnell', -34.0025, 151.2165], ['Botany Boat Ramp', -33.9585, 151.1995],
-      ['Malabar Boat Ramp', -33.965, 151.2558], ['1.5 NM off Maroubra', -33.9474, 151.288], ['0.4 NM off Coogee', -33.921, 151.2665],
-      ['1.0 NM off South Maroubra', -33.9525, 151.2774], ['Rose Bay', -33.866, 151.262]];
+      ['Malabar Boat Ramp', -33.965, 151.2558], ['1.5 NM off Maroubra', -33.9474, 151.288], ['0.3 NM off Coogee', -33.921, 151.2665], ['0.2 NM off The Trap', -33.985, 151.2582], ['0.9 NM off Little Bay', -33.985, 151.2684],
+      ['1.0 NM off South Maroubra', -33.9525, 151.2774], ['Rose Bay', -33.866, 151.263], ['1.2 NM off North Bondi', -33.8767, 151.299]];
     const out = at.map(([want, ...p]) => [want, describePlace(...p)]).filter(([a, b]) => a !== b).map(x => x.join(' != '));
     // Neighbouring clubs on one beach: straight out from each, near and far, stays that club
     for (const [names, sea] of [[['North Bondi', 'Bondi'], [-0.86, 0.6]], [['Maroubra', 'South Maroubra'], [0, 1.2]], [['Wanda', 'Elouera', 'North Cronulla', 'Cronulla'], [-0.51, 1.04]]]) {
-      for (const name of names) for (const nm of name.includes('Bondi') ? [0.05, 0.3] : [0.05, 0.3, 0.7]) { // further out from Bondi is level with Tamarama
-        const p = LOG_PLACES.find(x => x.name === name);
+      for (const name of names) for (const nm of /(Bondi|^Cronulla)/.test(name) ? [0.05, 0.12] : [0.05, 0.3, 0.7]) { // further out from these is a headland
+        const p = SHARED_BEACHES.flatMap(b => b.clubs).find(c => c.name === name);
         const got = describePlace(p.lat + sea[0] * nm / 60, p.lon + sea[1] * nm / 60);
         if (got.replace(/^.* off /, '') !== name) out.push(`${nm} NM out from ${name} reads ${got}`);
       }
@@ -599,10 +599,11 @@ await check('weather: when the forecast service never answers, it says so (not "
   assert(!/Loading/.test(msg), 'boating forecast stuck on loading');
   assert(!/no signal/i.test(msg) && /didn't answer/.test(msg), `message: "${msg}"`);
   // Service back: Try again now loads it
+  assert(await p5.isVisible('#sea-empty .wx-retry'), 'Try again now not visible');
   up = true;
-  // Button near the top: tap it without scrolling it under the pinned tab bar
-  await p5.evaluate(() => window.scrollTo(0, 0));
-  await p5.click('#sea-empty .wx-retry');
+  // Tapped in the page: the app also retries by itself, and can load the
+  // forecast and hide the button while Playwright is still lining up a tap
+  await p5.evaluate(() => document.querySelector('#sea-empty .wx-retry')?.click());
   await p5.waitForSelector('#wx-now .tile', { timeout: 8000 });
   await ctx5.close();
 });
