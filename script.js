@@ -2,7 +2,6 @@
 
 // ── Element references ──────────────────────────────────────────────
 const dictateBtn    = document.getElementById('dictate-btn');
-const entryBtn      = document.getElementById('entry-btn');
 const statusMsg     = document.getElementById('status-msg');
 const logEntries    = document.getElementById('log-entries');
 const finishBtn     = document.getElementById('finish-btn');
@@ -196,8 +195,18 @@ function addLogEntry(text, { timestamp = new Date(), pos = null, raw = false, ki
   const card = renderEntry(entry);
   const next = logs[logs.indexOf(entry) + 1];
   if (next && cardFor.get(next)) logEntries.insertBefore(card, cardFor.get(next));
-  card.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  showCard(card);
   return entry;
+}
+
+// Bring an entry into view above the pinned buttons. Measured a frame later,
+// because the panel over the buttons grows with the status and tasking lines.
+function showCard(card) {
+  requestAnimationFrame(() => {
+    const covered = window.innerHeight - document.querySelector('footer').getBoundingClientRect().top;
+    card.style.scrollMarginBottom = `${Math.max(0, covered) + 8}px`;
+    card.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  });
 }
 
 function updateEntry(entry) {
@@ -946,6 +955,7 @@ function taskInfo(list, id) {
   return {
     id, own,
     entry:    own.find(e => e.kind === 'tasking'),
+    arrived:  own.find(e => e.kind === 'arrived'),
     released: own.find(e => e.kind === 'released')
   };
 }
@@ -1014,7 +1024,7 @@ function logQuick(kind) {
   statusMsg.textContent = `✅ ${name} logged ${shortTime(at)}`;
   getPosition(20000).then(pos => {
     if (!logs.includes(entry)) return;
-    if (pos) { entry.pos = pos; updateEntry(entry); }
+    if (pos) { entry.pos = pos; updateEntry(entry); showCard(cardFor.get(entry)); }
     else if (!isListening) statusMsg.textContent = `⚠️ ${name} logged ${shortTime(at)}, but the GPS gave no position.`;
   });
   return entry;
@@ -1033,9 +1043,6 @@ quickRow.addEventListener('click', (e) => {
   beginRecording();
 });
 
-// During a tasking the big button does the same as the microphone
-entryBtn.addEventListener('click', () => dictateBtn.click());
-
 taskRoute.addEventListener('click', () => {
   const place = taskPlace(activeTask());
   if (!place) return;
@@ -1047,15 +1054,14 @@ taskRoute.addEventListener('click', () => {
 function renderPatrol() {
   if (shift) renderShiftSummary();
   const task = activeTask();
-  const show = { departed: !task, arrived: !task, tasking: !task, released: Boolean(task) };
-  quickRow.querySelectorAll('[data-quick]').forEach(b => { b.hidden = !show[b.dataset.quick]; });
-  entryBtn.hidden = !task;
-  quickRow.classList.toggle('tasked', Boolean(task));
+  // Departed and Arrived never move or change; only the third button switches
+  quickRow.querySelector('[data-quick="tasking"]').hidden = Boolean(task);
+  quickRow.querySelector('[data-quick="released"]').hidden = !task;
   quickRow.hidden = isListening;
   taskPanel.hidden = !task || isListening;
   if (!task) return;
   const place = taskPlace(task);
-  taskLine.textContent = `🚨 ${taskName(task.id)} · ${place ? `to ${place.name}` : 'no location heard yet'} · ${fmtSpan(Date.now() - task.entry.timestamp)}`;
+  taskLine.textContent = `🚨 ${taskName(task.id)} · ${place ? place.name : 'no location heard yet'} · ${fmtSpan(Date.now() - task.entry.timestamp)}`;
   taskRoute.hidden = !place || !window.jobRoute?.near(place.p);
 }
 setInterval(() => { if (!appEl.hidden) renderPatrol(); }, 30000);
@@ -1166,8 +1172,9 @@ function buildReportContent(shift, logs) {
     `  ${i + 1}. ${t.entry.text.replace(/^Tasking: ?/, '')}`,
     '     ' + [
       `Tasked ${shortTime(t.entry.timestamp)}`,
+      t.arrived && `Arrived ${shortTime(t.arrived.timestamp)}`,
       t.released ? `Released ${shortTime(t.released.timestamp)} (${fmtSpan(t.released.timestamp - t.entry.timestamp)})` : 'Release not logged'
-    ].join(' · ')
+    ].filter(Boolean).join(' · ')
   ]);
 
   const header = [

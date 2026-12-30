@@ -358,7 +358,7 @@ const shownQuick = p => p.$$eval('#quick-row button:not([hidden])', els => els.m
 
 // Separate browser contexts, so they run side by side
 await Promise.all([
-check('tasking: tap, speak, log entry, released, every entry tagged with the job', async () => {
+check('tasking: tap, speak, arrived, log entry, released, every entry tagged with the job', async () => {
   const p = await quickCtx(onPatrol);
   assert((await shownQuick(p)).join() === 'Departed,Arrived,Tasking', `idle buttons ${await shownQuick(p)}`);
   await p.click('[data-quick="departed"]');
@@ -373,17 +373,21 @@ check('tasking: tap, speak, log entry, released, every entry tagged with the job
   await p.click('#dictate-btn');
   await p.waitForFunction(() => !window.__speech.active);
   assert((await texts(p)).join('|') === '🚨 Tasking 1: IRB from Maroubra reports jet ski broken down off Boora Point.', JSON.stringify(await texts(p)));
-  assert((await shownQuick(p)).join() === 'Log entry,Released', `tasked buttons ${await shownQuick(p)}`);
-  assert((await p.textContent('#task-line')).includes('to Boora Point'), await p.textContent('#task-line'));
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Released', `tasked buttons ${await shownQuick(p)}`);
+  assert((await p.textContent('#task-line')).includes('Boora Point'), await p.textContent('#task-line'));
   await p.waitForSelector('.log-entry .pos');
   await p.reload();
-  assert((await shownQuick(p)).join() === 'Log entry,Released', 'tasking lost on reload');
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Released', 'tasking lost on reload');
   assert(await p.isVisible('#task-route'), 'no Route button for a place on the route list');
   await p.click('#task-route');
   await p.waitForFunction(() => /NM/.test(document.getElementById('route-result').textContent), null, { timeout: 15000 });
   assert(/Boora/.test(await p.textContent('#route-to-btn')), 'route not set to the heard place: ' + await p.textContent('#route-to-btn'));
   await p.click('[data-tab="log"]');
-  await p.click('#entry-btn');
+  await p.click('[data-quick="arrived"]');
+  await p.waitForSelector('.log-entry:last-child .pos');
+  await p.waitForFunction(() => document.querySelector('.log-entry:last-child').getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => { throw new Error('new entry hidden behind the buttons'); });
+  assert((await texts(p)).at(-1) === 'Tasking 1 Arrived.', 'arrived not tagged with the job: ' + (await texts(p)).at(-1));
+  await p.click('#dictate-btn');
   await p.waitForFunction(() => window.__speech.active);
   await p.evaluate(() => window.__speech.say('two people on board both fine'));
   await p.click('#dictate-btn');
@@ -393,7 +397,7 @@ check('tasking: tap, speak, log entry, released, every entry tagged with the job
   assert(/^Tasking 1 Released after \d+ min\.$/.test((await texts(p)).at(-1)), (await texts(p)).at(-1));
   await p.click('[data-quick="arrived"]');
   const bars = await p.$$eval('.log-entry', els => els.map(e => e.classList.contains('in-task')));
-  assert(bars.join() === 'true,true,true,false', `highlight ${bars}`);
+  assert(bars.join() === 'true,true,true,true,false', `highlight ${bars}`);
   // Second job gets its own number
   await p.click('[data-quick="tasking"]');
   await p.waitForFunction(() => window.__speech.active);
@@ -405,11 +409,11 @@ check('tasking: tap, speak, log entry, released, every entry tagged with the job
   await p.click('#finish-btn');
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#finish-send')]);
   const body = await readFile(await d.path(), 'utf8');
-  assert(/Taskings: 1\n  1\. IRB from Maroubra.*\n     Tasked \d\d:\d\d · Released \d\d:\d\d/.test(body), 'report has no tasking summary');
-  assert((body.match(/\[TASKING 1\]/g) || []).length === 3, 'tasking entries not marked in the report');
+  assert(/Taskings: 1\n  1\. IRB from Maroubra.*\n     Tasked \d\d:\d\d · Arrived \d\d:\d\d · Released \d\d:\d\d/.test(body), 'report has no tasking summary');
+  assert((body.match(/\[TASKING 1\]/g) || []).length === 4, 'tasking entries not marked in the report');
   await p.waitForSelector('#start-screen:not([hidden])');
   assert((await p.textContent('#last-patrols')).includes('Send again'), 'last patrol not offered');
-  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 4, 'patrol not kept');
+  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 5, 'patrol not kept');
   await p.click('#start-btn');
   assert(await p.isVisible('#empty-msg'), 'new patrol did not start clean');
   await p.context().close();

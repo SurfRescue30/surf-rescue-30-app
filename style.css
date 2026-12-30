@@ -165,7 +165,6 @@ main {
 }
 
 .log-entry {
-  scroll-margin-bottom: 270px; /* clear the quick buttons and bottom bar when scrolled into view */
   background-color: var(--entry-bg);
   border-left: none;
   border-radius: 0;
@@ -1614,10 +1613,8 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 }
 #quick-row button:active { background-color: var(--soft); }
 .quick-emoji { font-size: 1.3rem; line-height: 1.1; }
-#quick-row [data-quick="tasking"] { border-color: var(--red); color: var(--red); }
-/* While tasked: Log entry (green, like the microphone) and Released */
-#quick-row.tasked { grid-template-columns: 1.3fr 1fr; }
-#quick-row #entry-btn { background-color: var(--green); border-color: var(--green); color: var(--white); font-size: 1rem; }
+#quick-row [data-quick="tasking"],
+#quick-row [data-quick="released"] { border-color: var(--red); color: var(--red); }
 .task-tag { display: inline-block; padding: 0 0.35rem; border-radius: 5px; background-color: var(--red); color: var(--white); font-size: 0.75rem; font-weight: 800; }
 
 #status-row { display: flex; align-items: center; justify-content: center; gap: 0.6rem; max-width: 640px; }
