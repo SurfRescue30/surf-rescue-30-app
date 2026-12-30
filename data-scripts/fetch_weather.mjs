@@ -231,5 +231,6 @@ result.ww = await settle('willyweather', getWw);
 result.measured = { wind: await settle('wind stations', getWind) || [], buoys: await settle('wave buoys', getBuoys) || [] };
 result.model = await settle('open-meteo', getModel) || await settle('open-meteo (previous)', previousModel);
 writeFileSync(join(out, 'weather.json'), JSON.stringify(result, null, 1));
+console.log(`measured ${JSON.stringify(result.measured)}`);
 console.log(`areas ${result.bom?.areas.length ?? 0}, warnings ${result.warnings.length}, ww ${result.ww ? 'yes' : 'no'}, model ${result.model ? result.model.at : 'no'}, errors ${result.errors.length}`);
 if (!result.bom && !warnings) process.exit(1);
