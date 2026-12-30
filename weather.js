@@ -769,13 +769,13 @@
     warnBadge.hidden = !list.length;
     warnBadge.textContent = list.length ? String(list.length) : '';
     warnBadge.setAttribute('aria-label', `${list.length} weather warnings`);
-    warnBanner.hidden = !list.length;
-    const startWarning = $('start-warning');
-    startWarning.hidden = !list.length;
-    if (list.length) {
-      warnBanner.textContent = `⚠️ ${list[0].title}${list.length > 1 ? ` (+${list.length - 1} more)` : ''}`;
-      startWarning.textContent = warnBanner.textContent;
-    }
+    // The Log and the start screen carry the same folded line and list
+    [warnBanner, $('start-warning')].forEach(fold => {
+      fold.hidden = !list.length;
+      const [summary, body] = fold.children;
+      summary.replaceChildren(...[...warningsSummary.childNodes].map(n => n.cloneNode(true)));
+      body.replaceChildren(...[...warningsBody.childNodes].map(n => n.cloneNode(true)));
+    });
   }
 
   function renderBom(bom) {
@@ -1040,7 +1040,6 @@
     if (mapObserver) mapObserver.observe(mapWrap);
     else if (!frame) showMap(mapPills.querySelector('input:checked').value);
   });
-  warnBanner.addEventListener('click', () => document.querySelector('[data-tab="weather"]').click());
 
   // Warnings matter even if nobody opens the Weather tab: check on start-up,
   // using the saved copy first so the badge shows straight away.

@@ -500,20 +500,24 @@ check('bottom bar: mic is centred, big, and clear of the buttons above', async (
 await check('warnings show as a badge and a banner on the log', async () => {
   await page.click('[data-tab="log"]');
   await page.waitForSelector('#warning-banner:not([hidden])', { timeout: 5000 });
-  assert((await page.textContent('#warning-banner')).includes('Strong Wind Warning for Saturday for Sydney Coast (+1 more)'), 'banner text');
+  assert((await page.textContent('#warning-banner summary')).trim() === '⚠️ Strong Wind Warning, Sat +1 more', 'banner text');
+  assert(!(await page.$eval('#warning-banner', d => d.open)) && (await page.locator('#warning-banner').boundingBox()).height <= 52, 'log warning should start folded to one line');
+  await page.click('#warning-banner summary');
+  assert(await page.locator('#warning-banner .warning-item:visible').count() === 2 && await page.isVisible('#panel-log'), 'log warning did not unfold in place');
+  await page.click('#warning-banner summary');
+  assert(!(await page.$eval('#start-warning', d => d.open)), 'start screen warning should start folded');
   assert((await page.textContent('#warn-badge')).includes('2'), 'badge count');
 });
 
 await check('weather tab: warnings, now tiles, tide, sun and first/last light', async () => {
-  await page.click('#warning-banner');
-  assert(await page.isVisible('#panel-weather'), 'banner did not open weather tab');
+  await page.click('[data-tab="weather"]');
   await page.waitForSelector('#sea-tiles .tile', { timeout: 5000 });
-  assert(await page.locator('.warning-item').count() === 2, 'warnings not listed');
+  assert(await page.locator('#warnings-body .warning-item').count() === 2, 'warnings not listed');
   assert(!(await page.$eval('#warnings-card', d => d.open)), 'warnings should start collapsed');
   assert((await page.textContent('#warnings-summary')).trim() === '⚠️ Strong Wind Warning, Sat +1 more', 'warning summary line: ' + await page.textContent('#warnings-summary'));
   assert((await page.locator('#warnings-card').boundingBox()).height <= 52, 'warnings line should stay on one line');
   await page.click('#warnings-summary');
-  assert(await page.isVisible('.warning-item'), 'warnings did not expand');
+  assert(await page.isVisible('#warnings-body .warning-item'), 'warnings did not expand');
   assert(!(await page.textContent('#warnings-body')).includes('Illawarra'), 'Illawarra warning should be filtered out');
   assert(await page.locator('#warn-details-card').count() === 0, 'warning details section should be gone');
   assert(await page.$eval('.warning-item', el => el.tagName) === 'DIV', 'warnings should not be clickable');

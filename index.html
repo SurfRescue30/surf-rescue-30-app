@@ -25,7 +25,7 @@
 
   <!-- Start screen: duty, date and crew. Shown once per patrol, or when editing crew -->
   <form id="start-screen" novalidate hidden>
-    <p id="start-warning" hidden></p>
+    <details id="start-warning" class="warn-fold" hidden><summary></summary><div></div></details>
     <fieldset class="start-group">
       <legend>Duty</legend>
       <div class="pills" role="radiogroup">
@@ -89,7 +89,7 @@
           <button id="shift-summary" type="button" aria-label="Edit duty and crew"></button>
           <button id="finish-btn" type="button">Sign Off</button>
         </div>
-        <button id="warning-banner" type="button" hidden></button>
+        <details id="warning-banner" class="warn-fold" hidden><summary></summary><div></div></details>
         <section id="log-section">
           <h2>Running Log</h2>
           <div id="log-entries" aria-live="polite" aria-label="Running log entries">
@@ -145,7 +145,7 @@
         </div>
         <p>Loading weather…</p>
       </div>
-      <details class="card" id="warnings-card">
+      <details class="card warn-fold" id="warnings-card">
         <summary id="warnings-summary">Warnings</summary>
         <div id="warnings-body"><p class="muted">Loading…</p></div>
       </details>
