@@ -284,16 +284,6 @@
 
     const grid = el('div', 'tiles');
     grid.append(
-      tile('Wind', `${fmt(wind(c.wind_speed_10m ?? h.wind_speed_10m[start]))} ${windLabel()} ${compass(c.wind_direction_10m ?? h.wind_direction_10m[start])}`,
-        `gusts ${fmt(wind(c.wind_gusts_10m ?? h.wind_gusts_10m[start]))} ${windLabel()}`),
-      tile('Swell', `${fmt(m.swell_wave_height[si], 1)} m ${compass(m.swell_wave_direction[si])}`,
-        `${fmt(m.swell_wave_period[si])} s period`),
-      tide
-        ? tile('Tide', tideHeadline(tide),
-            // Next turn first, each high/low with its time on its own line
-            [tide.nextHigh, tide.nextLow].filter(Boolean).sort((a, b) => a.at - b.at)
-              .map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(e.at)} (${fmt(e.height, 1)} m)`))
-        : tile('Tide', '–', 'no tide data'),
       tile('Water', `${fmt(m.sea_surface_temperature[si], 1)} °C`, c.temperature_2m != null ? `air ${fmt(c.temperature_2m)} °C` : ''),
       tile('Sunrise / Sunset', `${sun.sunrise ? hhmm(sun.sunrise) : '–'} · ${sun.sunset ? hhmm(sun.sunset) : '–'}`, ''),
       tile('First / Last Light', `${sun.firstLight ? hhmm(sun.firstLight) : '–'} · ${sun.lastLight ? hhmm(sun.lastLight) : '–'}`, ''),
@@ -412,7 +402,7 @@
     $('sea-bar').replaceChildren(...day.hours.map(x => {
       return el('i', `rate-${RATINGS[x.level].id}`);
     }));
-    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
+    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', x.hour % 6 ? 'is-mid' : null, x.hour % 3 === 0 ? String(x.hour).padStart(2, '0') : '')));
     $('sea-prev').disabled = pos === 0;
     $('sea-next').disabled = pos === day.hours.length - 1;
     $('sea-hour').textContent = clock;
@@ -434,12 +424,15 @@
       `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
 
     const ms = sydneyMs(h.time[i]);
+    // On the current hour the tide is for this minute, not the top of the hour
+    const tideNow = h.time[i].slice(0, 13) === sydneyKey(new Date()).slice(0, 13) ? tideInfo() : null;
     $('sea-tiles').replaceChildren(
       tile('Wind', `${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} ${compass(h.wind_direction_10m[i])}`, `gusts ${fmt(wind(h.wind_gusts_10m[i]))} ${windLabel()}`),
       tile('Waves', `${fmt(hs, 1)} m ${compass(m.wave_direction?.[j])}`, `${fmt(period)} s period`),
       tile('Swell part', `${fmt(m.swell_wave_height[j], 1)} m ${compass(m.swell_wave_direction[j])}`, `${fmt(m.swell_wave_period[j])} s period`),
-      tile('Tide', Tide.height(ms + 1800000) > Tide.height(ms) ? '↑ Rising' : '↓ Falling',
-        Tide.turns(ms, ms + 14 * 3600000).slice(0, 1).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
+      tile('Tide', tideNow ? tideHeadline(tideNow) : Tide.height(ms + 1800000) > Tide.height(ms) ? '↑ Rising' : '↓ Falling',
+        // Next turn first, each high/low with its time on its own line
+        (tideNow ? [tideNow.nextHigh, tideNow.nextLow].filter(Boolean).sort((a, b) => a.at - b.at) : Tide.turns(ms, ms + 14 * 3600000).slice(0, 2)).map(e => `${e.type === 'high' ? 'High' : 'Low'} ${hhmm(new Date(e.at))} (${fmt(e.height, 1)} m)`)),
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
     $('sea-ride').textContent = rideFor(hs);
@@ -506,7 +499,7 @@
   // Everything comes from the right: a head sea, with the rain and cloud.
   const SCENE_W = 360, SCENE_BASE = 124; // the average water level
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let scene = null, sceneT = 0, sceneSpeed = 1, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
+  let scene = null, sceneT = 0, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
 
   // A small bar at the side, to scale: the whole bar is the biggest single wave,
   // the thick part the average wave
@@ -608,22 +601,13 @@
       sceneRaf = requestAnimationFrame(tick);
       if (now - sceneLast < 30) return;
       // Carry on from where it was after a pause, so nothing jumps
-      sceneT += Math.min(1, (now - sceneLast) / 1000) * sceneSpeed;
+      sceneT += Math.min(1, (now - sceneLast) / 1000);
       sceneLast = now;
       drawFrame(sceneT);
     };
     sceneRaf = requestAnimationFrame(tick);
   }
-  // Real time, or double speed to see more waves go by
-  const speedBtn = $('sea-speed');
-  speedBtn.addEventListener('click', () => {
-    sceneSpeed = sceneSpeed === 1 ? 2 : 1;
-    speedBtn.textContent = `Speed ${sceneSpeed}×`;
-    speedBtn.setAttribute('aria-label', sceneSpeed === 1 ? 'Playing at real speed. Tap for double speed' : 'Playing at double speed. Tap for real speed');
-  });
-  const showSpeed = () => { speedBtn.hidden = calmMotion.matches; };
-  calmMotion.addEventListener?.('change', () => { showSpeed(); drawSea(); });
-  showSpeed();
+  calmMotion.addEventListener?.('change', () => drawSea());
   const showScene = on => {
     sceneVisible = on;
     if (on) { seaScene.unpauseAnimations?.(); runScene(); } else seaScene.pauseAnimations?.();
@@ -644,7 +628,8 @@
   // The official forecast for the chosen day, next to the model's numbers
   function renderSeaBom(key) {
     const p = bomDay(key);
-    $('sea-warning').hidden = !p?.warning;
+    // Not repeated when the warnings line just above already names it
+    $('sea-warning').hidden = !p?.warning || p.warning === topWarning;
     $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
     const box = $('sea-bom');
     box.replaceChildren();
@@ -749,14 +734,21 @@
       .filter(w => SYDNEY.test(`${w.title} ${w.area}`) || (!/illawarra/i.test(w.title) && !w.area));
   }
 
+  // Only one warning fits on the line, so the most serious goes first
+  const severity = w => [/strong wind/i, /gale|severe/i, /storm force|storm warning/i, /hurricane|cyclone/i].reduce((n, re, i) => re.test(w.title) ? i + 1 : n, 0);
+  const shortWarning = t => t.replace(/ for Sydney (Coast|Enclosed Waters)$/i, '').replace(/ for (?=\w+day\b)/i, ', ')
+    .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*day\b/g, '$1');
+
+  let topWarning = '';   // the one named on the warnings line
   function renderWarnings(all, at) {
-    const list = sydneyWarnings(all);
+    const list = sydneyWarnings(all).sort((a, b) => severity(b) - severity(a));
+    topWarning = list[0]?.title || '';
     // "None current" is only true if BOM was checked recently
     const stale = Date.now() - at > 2 * 3600000;
-    // Collapsed by default: the summary line carries the count and the first warning
-    warningsSummary.textContent = list.length
-      ? `⚠️ ${list.length} warning${list.length > 1 ? 's' : ''} — ${list[0].title}`
-      : stale ? `Warnings — none when checked ${ageLabel(at)}` : 'Warnings — none current';
+    // Collapsed by default, and always one line: the most serious warning, then how many more
+    warningsSummary.replaceChildren(el('span', 'warnings-line', list.length ? `⚠️ ${shortWarning(list[0].title)}`
+      : stale ? `No warnings when checked ${ageLabel(at)}` : 'No current warnings'));
+    if (list.length > 1) warningsSummary.append(el('span', 'warnings-more', ` +${list.length - 1} more`));
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
     if (!list.length) {
@@ -820,15 +812,26 @@
     const buoys = (m.buoys || []).filter(r => mins(r) < AGE.buoy.drop);
     const when = r => `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`;
     const cls = (r, a) => mins(r) >= a.old ? 'is-old' : '';
-    const tiles = wnd.map(r => tile(r.name, `${fmt(wind(r.kn))} ${windLabel()} ${r.dir}`,
-      [r.gust == null ? '' : `gusts ${fmt(wind(r.gust))} ${windLabel()}`, when(r)].filter(Boolean), cls(r, AGE.wind)));
-    buoys.forEach(buoy => tiles.push(tile(`${buoy.name}, ${buoy.offshore ? 'offshore' : 'inshore'}`, `${fmt(buoy.hs, 1)} m ${buoy.dir == null ? '' : compass(buoy.dir)}`,
-      [buoy.period ? `${fmt(buoy.period)} s period` : '', when(buoy)].filter(Boolean), cls(buoy, AGE.buoy))));
-    body.replaceChildren();
+    // One wind and one wave reading: the closest station and the offshore buoy,
+    // unless theirs is old and the other's isn't. (Both lists are in that order.)
+    const pick = (list, a) => list.find(r => mins(r) < a.old) || list[0];
+    const w = pick(wnd, AGE.wind), b = pick(buoys, AGE.buoy), tiles = [];
+    if (w) tiles.push(tile(`Wind, ${w.name}`, `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`,
+      [w.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`, when(w)].filter(Boolean), cls(w, AGE.wind)));
+    if (b) tiles.push(tile(`Waves, ${b.name.replace(' buoy', '')}`, `${fmt(b.hs, 1)} m ${b.dir == null ? '' : compass(b.dir)}`,
+      [b.offshore ? 'offshore buoy' : 'inshore, may read low', when(b)], cls(b, AGE.buoy)));
+    // Closed, the card is a short summary; a tap opens the tiles
+    const line = $('measured-line'), text = el('span', 'measured-text');
+    line.replaceChildren(text);
     if (!tiles.length) {
-      body.append(el('p', 'muted', 'No recent readings. Check BOM directly.'));
+      text.append('No recent measured readings');
+      body.replaceChildren(el('p', 'muted', 'Check BOM directly for current readings.'));
       return;
     }
+    const head = el('span'), r = w || b;
+    head.append(el('b', null, `Measured ${w ? `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}` : `${fmt(b.hs, 1)} m waves`}`),
+      w?.gust == null ? '' : `, gusts ${fmt(wind(w.gust))} ${windLabel()}`);
+    text.append(head, el('span', 'measured-when', `${r.name}, ${when(r)}`));
     const grid = el('div', 'tiles');
     grid.append(...tiles);
 
@@ -844,9 +847,8 @@
       const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
       if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy measured ${fmt(buoy.hs, 1)} m waves, forecast was ${fmt(f, 1)} m`);
     }
-    if (over.length) body.append(el('p', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}.`));
-    body.append(grid, el('p', 'muted small', 'Wind stations are on land, so expect more offshore. Both buoys are about 13 NM north; the inshore one can read low in a southerly.'),
-      el('p', 'muted small', 'Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.'));
+    if (over.length) text.append(el('span', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}`));
+    body.replaceChildren(grid);
   }
 
   function renderWw(ww) {
@@ -940,9 +942,11 @@
             : "The forecast service didn't answer. Trying again every 30 seconds.");
           const again = el('button', 'wx-retry', 'Try again now');
           again.type = 'button';
-          again.addEventListener('click', () => { wxNow.replaceChildren(el('p', 'muted', 'Loading forecast…')); load(true); });
-          wxNow.replaceChildren(msg, again);
-          $('sea-empty').textContent = 'Wave forecast not available yet.';
+          again.addEventListener('click', () => { $('sea-empty').textContent = 'Loading forecast…'; load(true); });
+          $('sea-empty').replaceChildren(msg, again);
+          $('sea-empty').hidden = false;
+          $('sea-body').hidden = true;
+          wxNow.replaceChildren(el('p', 'muted', 'Waiting for the forecast.'));
           markReady('model');
         });
     });

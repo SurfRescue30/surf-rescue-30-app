@@ -1188,7 +1188,18 @@ footer {
 .segmented input:focus-visible + span { outline: 3px solid #0055AA; outline-offset: -3px; }
 
 /* Warnings collapse to one line */
-#warnings-card.has-warnings { background-color: var(--white); border: 2px solid var(--red); }
+#warnings-card { padding: 0 0.9rem; }
+#warnings-card summary {
+  display: flex; align-items: center; gap: 0.4rem; min-height: 48px; margin: 0; padding: 0;
+  font-size: 0.9rem; font-weight: 700; white-space: nowrap;
+}
+#warnings-card summary::-webkit-details-marker { display: none; }
+#warnings-card summary::after { content: '›'; margin: 0 0.3rem 0 auto; font-size: 1.5rem; transform: rotate(90deg); }
+#warnings-card[open] summary::after { transform: rotate(-90deg); }
+.warnings-line { overflow: hidden; text-overflow: ellipsis; }
+.warnings-more { flex: none; font-weight: 400; }
+#warnings-body { padding-bottom: 0.8rem; }
+#warnings-card.has-warnings { background-color: var(--white); border: 1px solid var(--red); }
 #warnings-card.has-warnings summary { color: var(--red); }
 
 /* Warning list items are buttons that jump to the details */
@@ -1471,18 +1482,20 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 /* ── Coastal boating forecast ── */
 #sea-card h2 { margin: 0; }
 .sea-place { margin: 0.1rem 0 1rem; font-size: 1rem; color: #4A5B70; }
-.sea-days { display: flex; gap: 0.25rem; overflow-x: auto; margin: 0 -0.35rem 1rem; }
-.sea-day { flex: 1 0 4.1rem; position: relative; }
+/* All five days fit without swiping, down to 320px */
+.sea-days { display: flex; gap: 2px; margin: 0 -0.5rem 1rem; }
+.sea-day { flex: 1 1 0; min-width: 0; position: relative; }
 .sea-day input { position: absolute; opacity: 0; inset: 0; }
 .sea-day > span {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-height: 78px;
-  padding: 0.45rem 0.35rem 0.5rem;
+  padding: 0.45rem 0.15rem 0.5rem;
   border: 2px solid transparent;
   border-radius: 10px;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -1501,12 +1514,6 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .is-night .s-sky { fill: #0B1F3A; }
 .sea-view { position: relative; max-width: 560px; margin: 0 auto; }
 #sea-scene { display: block; width: 100%; border-radius: 12px; overflow: hidden; }
-#sea-speed {
-  position: absolute; left: 10px; bottom: 10px; min-width: 64px; min-height: 48px; padding: 0 0.8rem;
-  background-color: var(--white); color: var(--navy); border: none; border-radius: 10px;
-  box-shadow: 0 1px 4px rgba(0, 20, 50, 0.35);
-  font: inherit; font-size: 0.85rem; font-weight: 700;
-}
 .s-water-top { stop-color: #1583C6; }
 .s-water-deep { stop-color: #05426E; }
 .is-night .s-water-top { stop-color: #0F4A75; }
@@ -1559,20 +1566,26 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .sea-bar .rate-ok { height: 8px; }
 .sea-bar .rate-risky { height: 12px; }
 .sea-bar .rate-danger { height: 18px; }
+/* The dot takes the hour's colour; the navy ring keeps it easy to find in the sun */
+.sea-slide { --dot: var(--green); }
+.sea-slide[data-rate="risky"] { --dot: #EFA500; }
+.sea-slide[data-rate="danger"] { --dot: var(--red); }
 .sea-slide input { position: relative; display: block; width: 100%; height: 48px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .sea-slide input::-webkit-slider-runnable-track { height: 48px; background: none; }
 .sea-slide input::-moz-range-track { height: 48px; background: none; }
 .sea-slide input::-webkit-slider-thumb {
   -webkit-appearance: none; width: 32px; height: 32px; margin-top: 8px;
-  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+  border: 4px solid var(--white); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--navy);
 }
 .sea-slide input::-moz-range-thumb {
   box-sizing: border-box; width: 32px; height: 32px;
-  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+  border: 4px solid var(--white); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--navy);
 }
 .sea-slide input:focus-visible { outline: 3px solid #0055AA; outline-offset: 2px; border-radius: 10px; }
 .sea-hours { font-size: 0.8rem; font-weight: 600; color: #4A5B70; }
 .sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
+/* No room for every third hour on the smallest phones */
+@media (max-width: 359px) { .sea-hours .is-mid { visibility: hidden; } }
 .sea-hint { margin: 0.2rem 0 0; text-align: center; font-size: 0.85rem; color: #4A5B70; }
 .is-storm .s-sky { fill: #A3AFBB; }
 .is-storm .s-cloud { fill: #66727F; }
@@ -1600,15 +1613,15 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .sea-words { font-size: 1rem; line-height: 1.55; }
 #sea-warning { margin-bottom: 0.8rem; padding: 0.5rem 0.7rem; border-radius: 10px; font-weight: 700; }
 #sea-tiles { margin: 1.2rem 0 0.8rem; }
-#sea-card details { border-top: 1px solid var(--line); }
-#sea-card summary {
+:is(#sea-card details, #measured-about) { border-top: 1px solid var(--line); }
+:is(#sea-card, #measured-about) summary {
   display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0; padding: 0; border: none;
   font-size: 0.95rem; font-weight: 700; text-transform: none; letter-spacing: 0;
 }
-#sea-card summary::-webkit-details-marker { display: none; }
-#sea-card summary::after { content: '›'; font-size: 1.5rem; transform: rotate(90deg); margin-right: 0.3rem; }
-#sea-card details[open] summary::after { transform: rotate(-90deg); }
-#sea-card details > p { margin: 0 0 0.7rem; }
+:is(#sea-card, #measured-about) summary::-webkit-details-marker { display: none; }
+:is(#sea-card, #measured-about) summary::after { content: '›'; font-size: 1.5rem; transform: rotate(90deg); margin-right: 0.3rem; }
+:is(#sea-card details, #measured-about)[open] summary::after { transform: rotate(-90deg); }
+:is(#sea-card details, #measured-about) > p { margin: 0 0 0.7rem; }
 #sea-card .bom-period { padding: 0; margin-bottom: 0.7rem; }
 .sea-foot { padding-top: 0.7rem; border-top: 1px solid var(--line); font-size: 0.85rem; color: #4A5B70; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1618,4 +1631,11 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .tile.is-old .tile-big { color: var(--grey); }
 .measured-over, .warnings-stale { font-weight: 700; color: #8A1500; }
 #measured-body .tiles { margin-bottom: 0.6rem; }
-.measured-over { margin-bottom: 0.7rem; }
+#measured-card { padding: 0 0.9rem; }
+#measured-card > summary { margin: 0; padding: 0.55rem 0; font-size: 0.95rem; font-weight: 400; line-height: 1.35; }
+.measured-text > span { display: block; }
+.measured-when { font-size: 0.8rem; color: var(--grey); }
+#measured-card .measured-over { font-size: 0.85rem; }
+#wx-updated:not(:empty)::before { content: '· updated '; }
+@media (max-width: 599px) { #wx-now .tile:nth-child(3) { grid-column: 1 / -1; } }
+#wx-updated { font-size: 0.8rem; }

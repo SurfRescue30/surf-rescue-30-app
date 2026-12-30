@@ -150,10 +150,11 @@ shots.recording = await shoot(byId('recording'), { viewportOnly: true });
 await page.click('#dictate-btn');
 await page.waitForTimeout(300);
 
-// Weather (warnings opened so the list shows)
+// Weather (warnings and measured opened so their contents show)
 await page.click('[data-tab="weather"]');
-await page.waitForSelector('.tile');
+await page.waitForSelector('#sea-tiles .tile');
 await page.click('#warnings-summary');
+await page.click('#measured-line');
 shots.weather = await shoot(byId('weather'));
 
 // Tools with a worked job route
