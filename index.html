@@ -25,6 +25,7 @@
 
   <!-- Start screen: duty, date and crew. Shown once per patrol, or when editing crew -->
   <form id="start-screen" novalidate hidden>
+    <p id="start-warning" hidden></p>
     <fieldset class="start-group">
       <legend>Duty</legend>
       <div class="pills" role="radiogroup">
@@ -43,15 +44,16 @@
       </div>
       <input id="duty-other" type="text" placeholder="Describe duty, e.g. Search exercise"
              autocapitalize="sentences" enterkeyhint="next" aria-label="Other duty" hidden />
+      <label class="date-row">Date <input id="patrol-date" type="date" aria-label="Patrol date" /></label>
     </fieldset>
 
-    <fieldset class="start-group">
-      <legend>Date</legend>
-      <input id="patrol-date" type="date" aria-label="Patrol date" />
-    </fieldset>
-
-    <fieldset class="start-group">
-      <legend>Crew on board</legend>
+    <!-- Only when editing a patrol: crews skipped it at the start every time -->
+    <fieldset class="start-group" id="crew-group">
+      <legend>Crew on board (optional)</legend>
+      <div id="crew-pick" hidden>
+        <p class="muted">Tap who's on board: skipper first, then driver, then crew.</p>
+        <div id="crew-chips"></div>
+      </div>
       <div class="crew-row">
         <span class="award award-s" aria-hidden="true">S</span>
         <input id="crew-skipper" type="text" placeholder="Skipper" aria-label="Skipper"
@@ -63,61 +65,59 @@
                list="crew-names" autocomplete="off" autocapitalize="words" enterkeyhint="next" />
       </div>
       <div id="crew-extras"></div>
-      <button id="add-crew-btn" class="ghost-btn" type="button">+ Add crew</button>
       <p id="logged-off" hidden></p>
       <datalist id="crew-names"></datalist>
     </fieldset>
 
     <p id="start-error" role="alert"></p>
-    <button id="start-btn" type="submit">Start Patrol</button>
-    <button id="start-cancel" class="ghost-btn" type="button" hidden>Cancel</button>
+    <div id="last-patrols" hidden></div>
+    <div id="start-actions">
+      <button id="start-cancel" class="ghost-btn" type="button" hidden>Cancel</button>
+      <button id="start-btn" type="submit">Start Patrol</button>
+    </div>
   </form>
 
   <div id="app" hidden>
     <div id="sticky-top">
-      <nav id="tabs" role="tablist">
-        <button role="tab" data-tab="log" aria-selected="true">📝 Log</button>
-        <button role="tab" data-tab="weather" aria-selected="false">🌊 Weather<span id="warn-badge" hidden></span></button>
-        <button role="tab" data-tab="tools" aria-selected="false">🧭 Tools</button>
-        <button role="tab" data-tab="info" aria-selected="false">ℹ️ Info</button>
-      </nav>
       <button id="boundary-bar" type="button" hidden></button>
     </div>
 
     <!-- ── Log tab ── -->
     <div id="panel-log" class="panel" role="tabpanel">
-      <div id="shift-controls">
-        <button id="new-patrol-btn" aria-label="Start New Patrol">
-          🌊 New Patrol
-        </button>
-        <button id="report-btn" aria-label="Share End of Shift Report">
-          📋 End of Shift
-        </button>
-      </div>
-
       <main>
+        <div id="patrol-strip">
+          <button id="shift-summary" type="button" aria-label="Edit duty and crew"></button>
+          <button id="finish-btn" type="button">Sign Off</button>
+        </div>
         <button id="warning-banner" type="button" hidden></button>
-        <button id="shift-summary" type="button" aria-label="Edit duty and crew"></button>
         <section id="log-section">
           <h2>Running Log</h2>
           <div id="log-entries" aria-live="polite" aria-label="Running log entries">
-            <p id="empty-msg">No entries yet. Tap Log Entry to start recording.</p>
+            <p id="empty-msg">No entries yet. Tap a button below, or the microphone to talk.</p>
           </div>
         </section>
       </main>
 
-      <!-- Mic button lives at the bottom in the natural thumb zone -->
+      <!-- Quick log buttons, just above the bar and its microphone -->
       <footer>
         <div id="live-box" hidden>
           <div id="live-head"><span class="live-dot"></span> LIVE <span id="live-timer">0:00</span></div>
           <p id="live-text">Listening…</p>
         </div>
-        <p id="status-msg"></p>
-        <div id="footer-buttons">
-          <button id="mark-btn" aria-label="Mark current position in the log">📍<span>Mark</span></button>
-          <button id="dictate-btn" aria-label="Log Entry">
-            🎙️ Log Entry
-          </button>
+        <div id="status-row">
+          <p id="status-msg" role="status"></p>
+          <button id="undo-btn" type="button" hidden>Undo</button>
+        </div>
+        <!-- Shown from being tasked until released -->
+        <div id="task-panel" hidden>
+          <p id="task-line"></p>
+          <button id="task-route" type="button" hidden>Route</button>
+        </div>
+        <div id="quick-row">
+          <button type="button" data-quick="departed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>Departed</button>
+          <button type="button" data-quick="arrived"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2.500 4L17 12H6"/></svg>Arrived</button>
+          <button type="button" data-quick="tasking" aria-label="Tasking: log a job from SurfCom"><span class="quick-emoji" aria-hidden="true">🚨</span>Tasking</button>
+          <button type="button" data-quick="released" aria-label="Released: end this tasking" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 5 5 9-11"/></svg>Released</button>
         </div>
       </footer>
     </div>
@@ -436,18 +436,45 @@
       </details>
 
     </section>
+    <!-- ── Bottom bar: tabs either side of the microphone, on every tab ── -->
+    <div id="bottom-bar">
+      <nav id="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" data-tab="log" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>Log</button>
+        <button role="tab" data-tab="weather" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></svg>Weather<span id="warn-badge" hidden></span></button>
+        <button role="tab" data-tab="tools" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/></svg>Tools</button>
+        <button role="tab" data-tab="info" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.500"/></svg>Info</button>
+      </nav>
+      <button id="dictate-btn" type="button" aria-label="Log entry: tap and speak">
+        <span id="mic-disc">
+          <svg class="mic-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="mic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        </span>
+        <span id="mic-label">Log entry</span>
+      </button>
+    </div>
   </div>
 
   <dialog id="edit-dialog">
     <form method="dialog" id="edit-form">
       <h2 id="edit-title">Edit entry</h2>
       <textarea id="edit-text" rows="5" aria-labelledby="edit-title"></textarea>
+      <p id="edit-pos" class="muted small" hidden></p>
       <div class="dialog-buttons">
         <button value="delete" id="edit-delete" type="submit">🗑 Delete</button>
         <button value="cancel" type="submit">Cancel</button>
         <button value="save" id="edit-save" type="submit">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="finish-dialog" aria-labelledby="finish-title">
+    <h2 id="finish-title">Sign off this patrol?</h2>
+    <p id="finish-facts"></p>
+    <p id="finish-warn" hidden></p>
+    <button id="finish-send" type="button">Send report and sign off</button>
+    <button id="finish-later" class="ghost-btn" type="button">Sign off, send later</button>
+    <button id="finish-cancel" type="button">Keep patrolling</button>
+    <p id="finish-msg" class="muted small" role="status">The last 5 patrols stay on this phone.</p>
   </dialog>
 
   <dialog id="confirm-dialog">

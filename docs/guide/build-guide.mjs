@@ -80,10 +80,11 @@ const feed = {
 const at = mins => new Date(Date.now() - mins * 60000).toISOString();
 const seed = {
   surfPatrolShift: JSON.stringify({ duty: 'Patrol', dutyOther: '', date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Australia/Sydney' }),
-    skipper: 'Matt Pacey', driver: 'Marie Bowen', crew: ['Nick Tyler', 'Chiara Palazzo'], loggedOff: [] }),
+    skipper: 'Matt Pacey', driver: 'Marie Bowen', crew: ['Nick Tyler', 'Chiara Palazzo'], loggedOff: [], startedAt: at(100) }),
   surfPatrolLogs: JSON.stringify([
     { timestamp: at(95), text: 'Departed Malabar, crew of four. Conditions northerly 15 knots, swell 1.2 m.', pos: { lat: -33.9655, lon: 151.2575, acc: 8 } },
-    { timestamp: at(40), text: 'Two swimmers outside the flags at Maroubra, advised to return.', pos: { lat: -33.9488, lon: 151.2638, acc: 6 } },
+    { timestamp: at(40), text: 'Tasking: two swimmers in trouble off Maroubra.', kind: 'tasking', task: 'guide', pos: { lat: -33.9488, lon: 151.2638, acc: 6 } },
+    { timestamp: at(25), text: 'Released after 15 min.', kind: 'released', task: 'guide', pos: { lat: -33.9488, lon: 151.2638, acc: 6 } },
     { timestamp: at(12), text: 'Rock fishers at Boora Point without lifejackets, advised.', pos: { lat: -33.9685, lon: 151.2700, acc: 7 } }
   ]),
   surfPatrolCrewNames: JSON.stringify(['Matt Pacey', 'Marie Bowen', 'Nick Tyler', 'Chiara Palazzo'])
@@ -131,6 +132,12 @@ const byId = id => SCREENS.find(s => s.id === id);
 
 // Start screen (fresh device)
 await page.goto(url);
+await page.evaluate(s => {
+  localStorage.setItem('surfPatrolCrewNames', s.surfPatrolCrewNames);
+  localStorage.setItem('surfPatrolHistory', JSON.stringify([{ shift: { ...JSON.parse(s.surfPatrolShift), date: '2026-12-27' }, logs: [], finishedAt: '2026-12-27T05:00:00Z', sent: true }]));
+}, seed);
+await page.reload();
+await page.waitForTimeout(300);
 shots.start = await shoot(byId('start'));
 
 // Seed an in-progress patrol and reload into the log
@@ -149,6 +156,15 @@ await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeig
 shots.recording = await shoot(byId('recording'), { viewportOnly: true });
 await page.click('#dictate-btn');
 await page.waitForTimeout(300);
+
+// A tasking on the way to the job
+await page.click('[data-quick="tasking"]');
+await page.waitForTimeout(200);
+await page.evaluate(() => window.__interim('jet ski broken down off Boora Point'));
+await page.click('#dictate-btn');
+await page.waitForSelector('#task-route:not([hidden])');
+await page.waitForTimeout(400);
+shots.tasking = await shoot(byId('tasking'), { viewportOnly: true });
 
 // Weather (warnings and measured opened so their contents show)
 await page.click('[data-tab="weather"]');

@@ -1,5 +1,5 @@
 /* ── Surf Patrol Log – geo.js ──
-   Position formatting, distance/bearing and nearest-landmark lookup.
+   Position formatting, distance/bearing and the place name for a position.
    Distances in nautical miles, bearings in degrees true.
 */
 
@@ -56,25 +56,79 @@ function formatDecimal(lat, lon) {
   return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 }
 
-// Nearest named landmark with coordinates
-function nearestPlace(lat, lon) {
+// Beaches shared by neighbouring clubs. Looking straight out from the sand, the
+// water in front of each club carries that club's name. from/to are the ends of
+// the beach, clubs are in order between them (crew request, Dec 2026).
+const SHARED_BEACHES = [
+  { from: [-33.8903, 151.2823], to: [-33.8944, 151.2738], clubs: [
+    { name: 'North Bondi', lat: -33.8908, lon: 151.2812 }, { name: 'Bondi', lat: -33.8917, lon: 151.2765 }] },
+  { from: [-33.9452, 151.2580], to: [-33.9541, 151.2580], clubs: [
+    { name: 'Maroubra', lat: -33.9474, lon: 151.2578 }, { name: 'South Maroubra', lat: -33.952, lon: 151.2573 }] },
+  { from: [-34.0395, 151.1666], to: [-34.0563, 151.1546], clubs: [
+    { name: 'Wanda', lat: -34.04245, lon: 151.16315 }, { name: 'Elouera', lat: -34.04662, lon: 151.15931 },
+    { name: 'North Cronulla', lat: -34.05092, lon: 151.15633 }, { name: 'Cronulla', lat: -34.05508, lon: 151.15502 }] }
+];
+
+// The names an entry can use: the job-route list the crew ticked, plus the clubs
+// above and Kurnell, which that list lacks. "Coogee Beach" and "Coogee Bay" both
+// read "Coogee", as the crew say it.
+let logPlaces = null;
+function getLogPlaces() {
+  if (logPlaces) return logPlaces;
+  const known = new Set(PLACES.map(p => p.name));
+  logPlaces = [
+    ...ROUTE_PLACES.routePlaces.map(p => {
+      const base = p.name.replace(/ (Beach|Bay)$/, '');
+      const main = base !== p.name && known.has(base); // a main beach
+      // Not seen from the ocean: Botany Bay, and the harbour behind Dover Heights
+      const inside = p.region.startsWith('Botany Bay') || (p.lat > -33.885 && p.lat < -33.84 && p.lon < 151.28);
+      return { name: main ? base : p.name, lat: p.lat, lon: p.lon, main, inside };
+    }),
+    ...SHARED_BEACHES.flatMap(b => b.clubs).map(c => ({ ...c, main: true })),
+    { name: 'Kurnell', lat: -34.00341, lon: 151.21742, main: true, inside: true } // the wharf
+  ];
+  return logPlaces;
+}
+
+// The club straight in from the boat, if the place is on a shared beach
+function clubFor(name, lat, lon) {
+  const beach = SHARED_BEACHES.find(b => b.clubs.some(c => c.name === name));
+  if (!beach) return null;
+  const east = Math.cos(toRad(lat)); // a degree of longitude in degrees of latitude
+  const [dy, dx] = [beach.to[0] - beach.from[0], (beach.to[1] - beach.from[1]) * east];
+  const along = (la, lo) => (la - beach.from[0]) * dy + (lo - beach.from[1]) * east * dx;
+  const gap = c => Math.abs(along(c.lat, c.lon) - along(lat, lon));
+  return beach.clubs.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+}
+
+// Off the open coast (Diamond Bay to Cape Baily, which runs north-south) a crew
+// names what they are level with. Plain distance would name the headlands, which
+// stick out: straight off Maroubra would read "Magic Point". So north-south
+// distance counts 2.5 times there.
+const onOpenCoast = (lat, lon) => lat < -33.855 && lat > -34.04 && lon > (lat > -33.885 ? 151.282 : 151.25);
+
+function nearestOf(places, lat, lon) {
+  const openCoast = onOpenCoast(lat, lon);
   let best = null;
-  for (const p of PLACES) {
-    if (p.lat == null) continue;
-    const d = distanceNm(p.lat, p.lon, lat, lon);
-    if (!best || d < best.dist) best = { place: p, dist: d };
+  for (const place of places) {
+    if (openCoast && place.inside) continue;
+    const dist = distanceNm(place.lat, place.lon, lat, lon);
+    const ns = (place.lat - lat) * 60;
+    // A main beach beats a small point that is only a little closer: "Coogee",
+    // not "Dolphins Point"
+    const rank = (openCoast ? Math.sqrt(dist * dist + 5.25 * ns * ns) : dist) * (place.main ? 1 : 1.6);
+    if (!best || rank < best.rank) best = { name: place.name, dist, rank };
   }
   return best;
 }
 
-// "0.8 NM 095°T from Cape Banks" — range and bearing of the position FROM the landmark
-function describeFromLandmark(lat, lon) {
-  const near = nearestPlace(lat, lon);
-  if (!near) return '';
-  const name = near.place.name.replace(' Manly', '');
-  if (near.dist < 0.05) return `at ${name}`;
-  const brg = bearingDeg(near.place.lat, near.place.lon, lat, lon);
-  return `${near.dist.toFixed(1)} NM ${pad3(brg)}°T from ${name}`;
+// "Coogee", or "0.8 NM off Maroubra" further out: words that go straight onto
+// the paper log
+function describePlace(lat, lon) {
+  let near = nearestOf(getLogPlaces(), lat, lon);
+  const club = clubFor(near.name, lat, lon);
+  if (club) near = { name: club.name, dist: distanceNm(club.lat, club.lon, lat, lon) };
+  return near.dist < 0.15 ? near.name : `${near.dist.toFixed(1)} NM off ${near.name}`;
 }
 
 // Parse decimal, DDM or DMS input; Southern/Eastern hemisphere assumed if no sign/letter.
@@ -125,5 +179,5 @@ function getPosition(timeout = 15000) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { distanceNm, bearingDeg, formatDDM, formatDMS, formatDecimal, describeFromLandmark, parsePosition };
+  module.exports = { distanceNm, bearingDeg, formatDDM, formatDMS, formatDecimal, describePlace, parsePosition };
 }

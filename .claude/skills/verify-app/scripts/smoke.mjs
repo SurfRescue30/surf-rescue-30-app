@@ -80,7 +80,7 @@ const marineFixture = {
 const results = [];
 const check = async (name, fn) => {
   try { await fn(); results.push(['PASS', name]); }
-  catch (e) { results.push(['FAIL', name, e.message.split('\n')[0]]); }
+  catch (e) { results.push(['FAIL', name, e.message.split('\n').slice(0, 12).join(' ').slice(0, 700)]); }
 };
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
 
@@ -111,6 +111,7 @@ const feedFixture = {
 await context.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: feedFixture }));
 await context.route('**/www.rainviewer.com/**', r => r.fulfill({ body: '<html><body>radar</body></html>', contentType: 'text/html' }));
 await context.route('**/embed.windy.com/**', r => r.fulfill({ body: '<html><body>map</body></html>', contentType: 'text/html' }));
+context.setDefaultTimeout(8000);
 const page = await context.newPage();
 page.on('dialog', d => d.accept());
 const errors = [];
@@ -138,9 +139,7 @@ await check('first load shows the start screen, not the log', async () => {
   assert(await page.isVisible('#start-screen'), 'start screen hidden');
   assert(!(await page.isVisible('#dictate-btn')), 'log controls visible before crew entered');
   assert(await page.isChecked('input[name="duty"][value="Patrol"]'), 'Patrol not the default duty');
-  assert(await page.locator('.crew-extra').count() === 2, 'expected 2 crew rows (4 spots with skipper and driver)');
-  const ph = await page.$$eval('#start-screen input[type="text"]:not([hidden])', els => els.map(e => e.placeholder));
-  assert(ph[0] === 'Skipper' && ph[1] === 'Driver' && ph.slice(2).every(p => p === 'Crew (optional)'), `placeholders ${ph}`);
+  assert(!(await page.isVisible('#crew-group')), 'crew should not be asked for at the start');
   assert(await page.locator('#start-screen [required]').count() === 0, 'start screen still has required fields');
 });
 
@@ -156,7 +155,7 @@ await check('nothing is required: an empty start screen opens the log', async ()
   await page.click('#start-btn');
   assert(await page.isVisible('#dictate-btn'), 'empty start screen did not open the log');
   const summary = await page.textContent('#shift-summary');
-  assert(summary.includes('Patrol') && !summary.includes('S:') && !summary.includes('undefined'), `summary "${summary}"`);
+  assert(summary.includes('Patrol') && !summary.includes('S:') && !summary.includes('crew') && !summary.includes('undefined'), `summary "${summary}"`);
   await page.click('#shift-summary');
   assert(await page.isVisible('#start-screen'), 'crew bar did not reopen the start screen');
   assert(await page.locator('.crew-extra').count() === 2, 'crew rows missing when adding names later');
@@ -169,11 +168,15 @@ await check('Other duty opens a text box', async () => {
   assert(!(await page.isVisible('#duty-other')), 'other text box still shown');
 });
 
-await check('add crew adds more rows than the default two', async () => {
+await check('a new crew row appears when the rows are full, up to six on board', async () => {
   await page.fill('#crew-skipper', 'Matt Pacey');
   await page.fill('#crew-driver', 'Marie Bowen');
-  await page.click('#add-crew-btn');
-  assert(await page.locator('.crew-extra').count() === 3, 'add crew did not add a row');
+  assert(await page.locator('#add-crew-btn').count() === 0, '+ Add crew should be gone');
+  for (const [i, n] of ['A', 'B', 'C', 'D'].entries()) await page.fill(`.crew-extra >> nth=${i}`, n);
+  assert(await page.locator('.crew-extra').count() === 4, 'should stop at four crew rows');
+  await page.locator('.row-remove').last().click();
+  await page.locator('.row-remove').nth(2).click();
+  await page.locator('.row-remove').last().click();
 });
 
 await check('start patrol opens the log with a crew summary', async () => {
@@ -206,13 +209,32 @@ await check('IRB is understood however the phone spells it', async () => {
   assert(!wrong.length, wrong.join('; '));
 });
 
-await check('voice entries get a GPS position and nearest landmark', async () => {
+await check('voice entries say where they were by place name, with the GPS numbers behind a tap', async () => {
   await page.waitForFunction(() => document.querySelector('.log-entry:last-child .pos'), null, { timeout: 5000 });
   const pos = await page.textContent('.log-entry:last-child .pos');
   // The crew want the log compact: spacing around an entry's own lines stays small
   const spare = await page.$eval('.log-entry:last-child', e => e.offsetHeight - ['.timestamp', '.text', '.pos'].reduce((h, q) => h + e.querySelector(q).getBoundingClientRect().height, 0));
   assert(spare < 28, `log entry has ${spare}px of spare height`);
-  assert(/33°58\.\d{3}′S 151°16\.\d{3}′E/.test(pos) && /NM \d{3}°T from|at /.test(pos), `pos "${pos}"`);
+  assert(/^📍 \d\.\d NM off Boora Point$/.test(pos), `pos "${pos}"`);
+  await page.locator('.log-entry').last().click();
+  assert(/GPS 33°58\.\d{3}′S 151°16\.\d{3}′E/.test(await page.textContent('#edit-pos')), 'GPS numbers not in the edit box');
+  await page.click('#edit-dialog button[value="cancel"]');
+  const wrong = await page.evaluate(() => {
+    const at = [['Diamond Bay', -33.8625, 151.2855], ['Coogee', -33.9212, 151.2595], ['Kurnell', -34.0025, 151.2165], ['Botany Boat Ramp', -33.9585, 151.1995],
+      ['Malabar Boat Ramp', -33.965, 151.2558], ['1.5 NM off Maroubra', -33.9474, 151.288], ['0.3 NM off Coogee', -33.921, 151.2665], ['0.2 NM off The Trap', -33.985, 151.2582], ['0.9 NM off Little Bay', -33.985, 151.2684],
+      ['1.0 NM off South Maroubra', -33.9525, 151.2774], ['Rose Bay', -33.866, 151.263], ['1.2 NM off North Bondi', -33.8767, 151.299]];
+    const out = at.map(([want, ...p]) => [want, describePlace(...p)]).filter(([a, b]) => a !== b).map(x => x.join(' != '));
+    // Neighbouring clubs on one beach: straight out from each, near and far, stays that club
+    for (const [names, sea] of [[['North Bondi', 'Bondi'], [-0.86, 0.6]], [['Maroubra', 'South Maroubra'], [0, 1.2]], [['Wanda', 'Elouera', 'North Cronulla', 'Cronulla'], [-0.51, 1.04]]]) {
+      for (const name of names) for (const nm of /(Bondi|^Cronulla)/.test(name) ? [0.05, 0.12] : [0.05, 0.3, 0.7]) { // further out from these is a headland
+        const p = SHARED_BEACHES.flatMap(b => b.clubs).find(c => c.name === name);
+        const got = describePlace(p.lat + sea[0] * nm / 60, p.lon + sea[1] * nm / 60);
+        if (got.replace(/^.* off /, '') !== name) out.push(`${nm} NM out from ${name} reads ${got}`);
+      }
+    }
+    return out;
+  });
+  assert(!wrong.length, wrong.join('; '));
 });
 
 await check('live box shows words as they are heard', async () => {
@@ -241,7 +263,7 @@ await check('push to talk: no automatic restart when the phone stops listening',
   await page.waitForTimeout(600);
   assert(await page.evaluate(() => window.__speech.sessions) === before, 'session was restarted (would beep on Android)');
   assert((await entryTexts()).includes('Kayaker heading south.'), 'words not saved');
-  assert((await page.textContent('#dictate-btn')).includes('Continue entry'), 'no Continue entry offer');
+  assert((await page.textContent('#dictate-btn')).includes('Continue'), 'no Continue entry offer');
 });
 
 await check('Continue entry adds to the same entry', async () => {
@@ -253,7 +275,7 @@ await check('Continue entry adds to the same entry', async () => {
   const texts = await entryTexts();
   assert(texts.length === count, `a new entry was created (${count} → ${texts.length})`);
   assert(texts.includes('Kayaker heading south towards Cape Banks.'), `got ${JSON.stringify(texts)}`);
-  assert((await page.textContent('#dictate-btn')).includes('Log Entry'), 'button did not return to Log Entry');
+  assert((await page.textContent('#dictate-btn')).includes('Log entry'), 'button did not return to Log entry');
 });
 
 await check('keeps transcript when the mic is blocked mid-recording', async () => {
@@ -289,13 +311,6 @@ await check('tap an entry to edit it', async () => {
   assert(!(await page.isVisible('#edit-dialog')), 'dialog still open');
 });
 
-await check('mark button logs the current position', async () => {
-  const count = (await entryTexts()).length;
-  await page.click('#mark-btn');
-  await page.waitForFunction(c => document.querySelectorAll('.log-entry').length > c, count);
-  assert((await entryTexts()).includes('Position marked.'), 'no mark entry');
-});
-
 // ── Crew changes ───────────────────────────────────────────────────
 await check('logging off and adding crew records a crew change', async () => {
   await page.click('#shift-summary');
@@ -305,8 +320,8 @@ await check('logging off and adding crew records a crew change', async () => {
   for (let i = 0; i < n; i++) {
     if (await rows.nth(i).locator('.crew-extra').inputValue() === 'Nick Tyler') { await rows.nth(i).locator('.row-remove').click(); break; }
   }
-  await page.click('#add-crew-btn');
-  await page.fill('.crew-extra >> nth=-1', 'Doug Lucas');
+  await page.locator('.crew-extra').evaluateAll(els => els.find(e => !e.value).setAttribute('data-free', ''));
+  await page.fill('[data-free]', 'Doug Lucas');
   await page.click('#start-btn');
   const texts = await entryTexts();
   assert(texts.includes('Crew change — Off: Nick Tyler (C). On: Doug Lucas (C).'), `got ${JSON.stringify(texts.at(-1))}`);
@@ -330,13 +345,156 @@ await check('swipe deletes an entry', async () => {
 });
 
 await check('end of shift report has duty, crew, logged-off crew and positions', async () => {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-btn')]);
+  await page.click('#finish-btn');
+  assert(await page.isVisible('#finish-dialog'), 'finish sheet not shown');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#finish-send')]);
   const body = await readFile(await download.path(), 'utf8');
   assert(body.includes('Duty     : Patrol'), 'report missing duty');
   assert(body.includes('S  Matt Pacey') && body.includes('D  Marie Bowen') && body.includes('C  Doug Lucas'), 'report missing crew');
   assert(/Logged off:\n\s+C  Nick Tyler \(off \d\d:\d\d\)/.test(body), 'report missing logged-off crew');
-  assert(/Pos: 33°58\.\d{3}′S/.test(body), 'report missing positions');
+  assert(/Location: \d\.\d NM off Boora Point/.test(body) && /GPS positions\n\[\d{3}\] \d\d:\d\d  33°58\.\d{3}′S/.test(body), 'report missing positions');
+  // Sending finishes the patrol; the checks after this need one running
+  await page.waitForSelector('#start-screen:not([hidden])');
+  await page.click('#start-btn');
 });
+
+// ── Quick buttons, taskings, finishing (their own patrol) ──────────
+const quickCtx = async (seed = {}, opts = {}) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true, locale: 'en-AU', timezoneId: 'Australia/Sydney',
+    permissions: ['geolocation'], geolocation: { latitude: -33.9685, longitude: 151.2700, accuracy: 8 }, ...opts });
+  c.setDefaultTimeout(8000);
+  await c.addInitScript(fakeSpeech);
+  await c.addInitScript(s => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v))); } }, seed);
+  await c.route(/open-meteo|githubusercontent|windy/, r => r.abort());
+  const p = await c.newPage();
+  p.on('pageerror', e => errors.push(e.message));
+  await p.goto(url);
+  return p;
+};
+const onPatrol = { surfPatrolShift: { duty: 'Patrol', dutyOther: '', date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Australia/Sydney' }), skipper: 'Ann', driver: 'Bo', crew: ['Cy'], loggedOff: [], startedAt: new Date(Date.now() - 3600000).toISOString() } };
+const texts = p => p.$$eval('.log-entry .text', els => els.map(e => e.textContent));
+const shownQuick = p => p.$$eval('#quick-row button:not([hidden])', els => els.map(e => e.textContent.replace('🚨', '').trim()));
+
+// Separate browser contexts, so they run side by side
+await Promise.all([
+check('tasking: tap, speak, arrived, log entry, released, every entry tagged with the job', async () => {
+  const p = await quickCtx(onPatrol);
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Tasking', `idle buttons ${await shownQuick(p)}`);
+  await p.click('[data-quick="departed"]');
+  assert((await texts(p)).join() === 'Departed.', 'departed not logged');
+  await p.click('#undo-btn');
+  assert((await texts(p)).length === 0, 'undo did not remove it');
+  await p.click('[data-quick="tasking"]');
+  assert((await texts(p)).join() === '🚨 Tasking 1 received.', 'tasking not saved before speaking');
+  await p.waitForFunction(() => window.__speech.active);
+  assert(!(await p.isVisible('#quick-row')), 'quick buttons should step aside while recording');
+  await p.evaluate(() => window.__speech.say('IRB from Maroubra reports jet ski broken down off boora point'));
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => !window.__speech.active);
+  assert((await texts(p)).join('|') === '🚨 Tasking 1: IRB from Maroubra reports jet ski broken down off Boora Point.', JSON.stringify(await texts(p)));
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Released', `tasked buttons ${await shownQuick(p)}`);
+  assert((await p.textContent('#task-line')).includes('Boora Point'), await p.textContent('#task-line'));
+  await p.waitForSelector('.log-entry .pos');
+  await p.reload();
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Released', 'tasking lost on reload');
+  assert(await p.isVisible('#task-route'), 'no Route button for a place on the route list');
+  await p.click('#task-route');
+  await p.waitForFunction(() => /NM/.test(document.getElementById('route-result').textContent), null, { timeout: 15000 });
+  assert(/Boora/.test(await p.textContent('#route-to-btn')), 'route not set to the heard place: ' + await p.textContent('#route-to-btn'));
+  await p.click('[data-tab="log"]');
+  await p.click('[data-quick="arrived"]');
+  assert(!(await p.isVisible('#task-route')), 'Route still showing after Arrived');
+  await p.waitForSelector('.log-entry:last-child .pos');
+  await p.waitForFunction(() => document.querySelector('.log-entry:last-child').getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => { throw new Error('new entry hidden behind the buttons'); });
+  assert((await texts(p)).at(-1) === 'Tasking 1 Arrived.', 'arrived not tagged with the job: ' + (await texts(p)).at(-1));
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => window.__speech.active);
+  await p.evaluate(() => window.__speech.say('two people on board both fine'));
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => !window.__speech.active);
+  await p.click('[data-quick="released"]');
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Tasking', 'buttons did not go back after release');
+  assert(/^Tasking 1 Released after \d+ min\.$/.test((await texts(p)).at(-1)), (await texts(p)).at(-1));
+  await p.click('[data-quick="arrived"]');
+  const bars = await p.$$eval('.log-entry', els => els.map(e => e.classList.contains('in-task')));
+  assert(bars.join() === 'true,true,true,true,false', `highlight ${bars}`);
+  // Second job gets its own number
+  await p.click('[data-quick="tasking"]');
+  await p.waitForFunction(() => window.__speech.active);
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => !window.__speech.active);
+  assert((await texts(p)).at(-1) === '🚨 Tasking 2 received.', 'second tasking number');
+  await p.evaluate(() => removeEntry(logs.at(-1)));
+  // Sign off: report lists the tasking, patrol is kept, a new one starts clean
+  await p.click('#finish-btn');
+  const [d] = await Promise.all([p.waitForEvent('download'), p.click('#finish-send')]);
+  const body = await readFile(await d.path(), 'utf8');
+  assert(/Taskings: 1\n  1\. IRB from Maroubra.*\n     Tasked \d\d:\d\d · Arrived \d\d:\d\d · Released \d\d:\d\d/.test(body), 'report has no tasking summary');
+  assert((body.match(/\[TASKING 1\]/g) || []).length === 4, 'tasking entries not marked in the report');
+  await p.waitForSelector('#start-screen:not([hidden])');
+  assert((await p.textContent('#last-patrols')).includes('Send again'), 'last patrol not offered');
+  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 5, 'patrol not kept');
+  await p.click('#start-btn');
+  assert(await p.isVisible('#empty-msg'), 'new patrol did not start clean');
+  await p.context().close();
+}),
+
+check('tasking with nothing heard is still saved, and the microphone retries it', async () => {
+  const p = await quickCtx(onPatrol);
+  await p.click('[data-quick="tasking"]');
+  await p.waitForFunction(() => window.__speech.active);
+  await p.evaluate(() => window.__speech.error('network'));
+  await p.waitForFunction(() => /no words were heard/.test(document.getElementById('status-msg').textContent));
+  assert((await texts(p)).length === 1, 'tasking lost');
+  await p.click('[data-tab="tools"]');
+  await p.click('#dictate-btn');
+  assert(await p.isVisible('#live-box'), 'microphone on another tab did not open the log');
+  await p.waitForFunction(() => window.__speech.active);
+  await p.evaluate(() => window.__speech.say('swimmer missing at coogee'));
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => !window.__speech.active);
+  assert((await texts(p)).join() === '🚨 Tasking 1: swimmer missing at Coogee.', JSON.stringify(await texts(p)));
+  await p.context().close();
+}),
+
+check('finish: cancelled share keeps the patrol open; only the last 5 are kept', async () => {
+  const old = Array.from({ length: 5 }, (_, i) => ({ shift: { ...onPatrol.surfPatrolShift, date: `2026-12-0${5 - i}` }, logs: [], finishedAt: `2026-12-0${5 - i}T05:00:00Z`, sent: true }));
+  const p = await quickCtx({ ...onPatrol, surfPatrolHistory: old });
+  await p.click('[data-quick="departed"]');
+  await p.evaluate(() => { navigator.share = () => Promise.reject(new DOMException('x', 'AbortError')); });
+  await p.click('#finish-btn');
+  await p.click('#finish-send');
+  await p.waitForFunction(() => /cancelled/.test(document.getElementById('finish-msg').textContent));
+  assert(await p.isVisible('#finish-dialog') && (await texts(p)).length === 1, 'patrol closed though nothing was sent');
+  await p.click('#finish-later');
+  assert((await p.textContent('.last-row')).includes('report not sent'), 'unsent report not flagged');
+  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory).map(h => h.finishedAt.slice(0, 10)).pop()) === '2026-12-02', 'oldest of 6 should drop off');
+  await p.context().close();
+}),
+
+check('crew chips fill skipper, driver, then crew, and tap off again', async () => {
+  const p = await quickCtx({ surfPatrolCrewNames: ['Ann', 'Bo', 'Cy', 'Di', 'Ed'], surfPatrolShift: { ...onPatrol.surfPatrolShift, skipper: '', driver: '', crew: [] } });
+  await p.click('#shift-summary');
+  for (const n of ['Bo', 'Ann', 'Cy', 'Di', 'Ed']) await p.click(`.chip:has-text("${n}")`);
+  assert(await p.inputValue('#crew-skipper') === 'Bo' && await p.inputValue('#crew-driver') === 'Ann' && (await p.$$eval('.crew-extra', els => els.map(e => e.value).filter(Boolean))).join() === 'Cy,Di,Ed', 'chips filled the wrong spots');
+  await p.click('.chip:has-text("Cy")');
+  assert((await p.$$eval('.crew-extra', els => els.map(e => e.value).filter(Boolean))).join() === 'Di,Ed', 'tap off failed');
+  await p.context().close();
+}),
+
+check('bottom bar: mic is centred, big, and clear of the buttons above', async () => {
+  for (const width of [320, 390, 820]) {
+    const p = await quickCtx(onPatrol, { viewport: { width, height: 844 } });
+    const m = await p.locator('#mic-disc').boundingBox(), q = await p.locator('#quick-row').boundingBox();
+    assert(Math.abs(m.x + m.width / 2 - width / 2) < 1.5 && m.width >= 88, `mic at ${width}: ${JSON.stringify(m)}`);
+    assert(m.y - (q.y + q.height) >= 8, `mic only ${m.y - q.y - q.height}px below the buttons at ${width}`);
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `sideways overflow at ${width}`);
+    const cut = await p.$$eval('#quick-row button:not([hidden]), #tabs button', els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+    assert(!cut.length, `text cut at ${width}: ${cut}`);
+    await p.context().close();
+  }
+})
+]);
 
 // ── Tabs ───────────────────────────────────────────────────────────
 await check('warnings show as a badge and a banner on the log', async () => {
@@ -442,10 +600,11 @@ await check('weather: when the forecast service never answers, it says so (not "
   assert(!/Loading/.test(msg), 'boating forecast stuck on loading');
   assert(!/no signal/i.test(msg) && /didn't answer/.test(msg), `message: "${msg}"`);
   // Service back: Try again now loads it
+  assert(await p5.isVisible('#sea-empty .wx-retry'), 'Try again now not visible');
   up = true;
-  // Button near the top: tap it without scrolling it under the pinned tab bar
-  await p5.evaluate(() => window.scrollTo(0, 0));
-  await p5.click('#sea-empty .wx-retry');
+  // Tapped in the page: the app also retries by itself, and can load the
+  // forecast and hide the button while Playwright is still lining up a tap
+  await p5.evaluate(() => document.querySelector('#sea-empty .wx-retry')?.click());
   await p5.waitForSelector('#wx-now .tile', { timeout: 8000 });
   await ctx5.close();
 });
@@ -636,7 +795,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const first = sameDay ? Math.max(0, +hours.find(t => t.slice(0, 10) === hours[8].slice(0, 10)).slice(11, 13)) : 0;
   await page.locator('#sea-range').fill(String(rainHour - first));
   assert(await page.locator('#sea-scene .s-rain').count() > 0, 'rain not drawn');
-  await page.click('#sea-next');
+  await page.click(rainHour === 23 ? '#sea-prev' : '#sea-next');   // 23:00 is the end of the slider
   assert(await page.locator('#sea-scene .s-rain').count() === 0, 'rain drawn in a dry hour');
   await page.click('.sea-day:nth-child(1)');
 });
@@ -793,12 +952,11 @@ await check('live map: one Windy map whose layer follows the pills; full screen'
   assert(await page.$eval('#map-wrap iframe', f => f.getBoundingClientRect().height) < 450, 'map did not leave full screen');
 });
 
-await check('header scrolls away, tabs stay pinned', async () => {
-  assert(await page.$eval('#sticky-top', el => getComputedStyle(el).position) === 'sticky', 'tabs not sticky');
-  await page.evaluate(() => window.scrollTo(0, 2000));
-  const top = await page.$eval('#tabs', el => el.getBoundingClientRect().top);
+await check('header scrolls away, bottom bar stays pinned', async () => {
+    await page.evaluate(() => window.scrollTo(0, 2000));
+  const gap = await page.$eval('#bottom-bar', el => innerHeight - el.getBoundingClientRect().bottom);
   const headerBottom = await page.$eval('header', el => el.getBoundingClientRect().bottom);
-  assert(Math.abs(top) < 2 && headerBottom <= 0, `tabs top ${top}, header bottom ${headerBottom}`);
+  assert(Math.abs(gap) < 2 && headerBottom <= 0, `bar is ${gap}px off the bottom, header bottom ${headerBottom}`);
 });
 
 // Choose a place in a job-route chooser by typing part of its name

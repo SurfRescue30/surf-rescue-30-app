@@ -26,6 +26,7 @@ P = [
 ("Lurline Bay","East","Lurline Bay NSW",[],True),
 ("Mistral Point","East","Mistral Point, Maroubra NSW",[],True),
 ("Maroubra","East","Maroubra Beach NSW",["the Bra","Maroubs"],True),
+("South Maroubra","East","South Maroubra Surf Life Saving Club NSW",[],True),
 ("Magic Point","East","Magic Point, Maroubra NSW",[],True),
 ("Malabar","East","Malabar Beach NSW",["Malabar Beach"],True),
 ("Boora Point","East","Boora Point, Malabar NSW",["Boora"],True),

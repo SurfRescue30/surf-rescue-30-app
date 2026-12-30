@@ -35,6 +35,7 @@ const PLACES = [
   {"name": "Lurline Bay", "region": "East", "aliases": [], "confirmed": true, "lat": -33.93752, "lon": 151.26176},
   {"name": "Mistral Point", "region": "East", "aliases": [], "confirmed": true, "lat": -33.94149, "lon": 151.26535},
   {"name": "Maroubra", "region": "East", "aliases": ["the Bra", "Maroubs"], "confirmed": true, "lat": -33.94964, "lon": 151.2567},
+  {"name": "South Maroubra", "region": "East", "aliases": [], "confirmed": true, "lat": -33.952, "lon": 151.2573},
   {"name": "Magic Point", "region": "East", "aliases": [], "confirmed": true},
   {"name": "Malabar", "region": "East", "aliases": ["Malabar Beach"], "confirmed": true, "lat": -33.9644, "lon": 151.25187},
   {"name": "Boora Point", "region": "East", "aliases": ["Boora"], "confirmed": true, "lat": -33.9681, "lon": 151.26524},
