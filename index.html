@@ -65,7 +65,6 @@
                list="crew-names" autocomplete="off" autocapitalize="words" enterkeyhint="next" />
       </div>
       <div id="crew-extras"></div>
-      <button id="add-crew-btn" class="ghost-btn" type="button">+ Add crew</button>
       <p id="logged-off" hidden></p>
       <datalist id="crew-names"></datalist>
     </fieldset>
@@ -88,7 +87,7 @@
       <main>
         <div id="patrol-strip">
           <button id="shift-summary" type="button" aria-label="Edit duty and crew"></button>
-          <button id="finish-btn" type="button">Finish</button>
+          <button id="finish-btn" type="button">Sign Off</button>
         </div>
         <button id="warning-banner" type="button" hidden></button>
         <section id="log-section">
@@ -117,7 +116,7 @@
         <div id="quick-row">
           <button type="button" data-quick="departed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>Departed</button>
           <button type="button" data-quick="arrived"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2.500 4L17 12H6"/></svg>Arrived</button>
-          <button type="button" data-quick="onscene" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v5.500M12 15.500V21M3 12h5.500M15.500 12H21"/></svg>On scene</button>
+          <button type="button" id="entry-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Log entry</button>
           <button type="button" id="mark-btn" aria-label="Mark current position in the log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.300"/></svg>Mark</button>
           <button type="button" data-quick="tasking" aria-label="Tasking: log a job from SurfCom"><span class="quick-emoji" aria-hidden="true">🚨</span>Tasking</button>
           <button type="button" data-quick="released" aria-label="Released: end this tasking" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 5 5 9-11"/></svg>Released</button>
@@ -470,11 +469,11 @@
   </dialog>
 
   <dialog id="finish-dialog" aria-labelledby="finish-title">
-    <h2 id="finish-title">Finish this patrol?</h2>
+    <h2 id="finish-title">Sign off this patrol?</h2>
     <p id="finish-facts"></p>
     <p id="finish-warn" hidden></p>
-    <button id="finish-send" type="button">Send report and finish</button>
-    <button id="finish-later" class="ghost-btn" type="button">Finish, send later</button>
+    <button id="finish-send" type="button">Send report and sign off</button>
+    <button id="finish-later" class="ghost-btn" type="button">Sign off, send later</button>
     <button id="finish-cancel" type="button">Keep patrolling</button>
     <p id="finish-msg" class="muted small" role="status">The last 5 patrols stay on this phone.</p>
   </dialog>

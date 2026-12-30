@@ -2,6 +2,7 @@
 
 // ── Element references ──────────────────────────────────────────────
 const dictateBtn    = document.getElementById('dictate-btn');
+const entryBtn      = document.getElementById('entry-btn');
 const markBtn       = document.getElementById('mark-btn');
 const statusMsg     = document.getElementById('status-msg');
 const logEntries    = document.getElementById('log-entries');
@@ -31,7 +32,6 @@ const patrolDate    = document.getElementById('patrol-date');
 const skipperInput  = document.getElementById('crew-skipper');
 const driverInput   = document.getElementById('crew-driver');
 const crewExtras    = document.getElementById('crew-extras');
-const addCrewBtn    = document.getElementById('add-crew-btn');
 const loggedOffMsg  = document.getElementById('logged-off');
 const crewNameList  = document.getElementById('crew-names');
 const shiftSummary  = document.getElementById('shift-summary');
@@ -93,8 +93,7 @@ tabButtons.forEach(btn => btn.addEventListener('click', () => showTab(btn.datase
 // ── Log store ───────────────────────────────────────────────────────
 // Timestamps are stored as ISO strings in localStorage, converted back to
 // Date objects when loaded. pos = { lat, lon, acc } when GPS was available.
-// kind = which quick button made it (departed, arrived, tasking, onscene,
-// released). task = id of the tasking it belongs to, for everything logged
+// kind = which quick button made it (departed, arrived, tasking, released). task = id of the tasking it belongs to, for everything logged
 // between being tasked and released.
 const logs = []; // [{ timestamp: Date, text: string, pos?: object, kind?: string, task?: string }]
 const cardFor = new WeakMap();
@@ -138,7 +137,17 @@ function fillCard(card, entry) {
 
   const textSpan = document.createElement('span');
   textSpan.className = 'text';
-  textSpan.textContent = (entry.kind === 'tasking' ? '🚨 ' : '') + entry.text;
+  if (entry.kind === 'tasking') {
+    textSpan.textContent = `🚨 ${entry.text.replace(/^Tasking/, taskName(entry.task))}`;
+  } else {
+    if (entry.task) {
+      const tag = document.createElement('b');
+      tag.className = 'task-tag';
+      tag.textContent = taskName(entry.task);
+      textSpan.append(tag, ' ');
+    }
+    textSpan.append(entry.text);
+  }
   card.append(tsSpan, textSpan);
 
   if (entry.pos) {
@@ -204,7 +213,10 @@ function removeEntry(entry) {
   if (idx !== -1) logs.splice(idx, 1);
   // Without its tasking, what was logged during it is ordinary log again
   if (entry.kind === 'tasking') {
-    logs.filter(e => e.task === entry.task).forEach(e => { delete e.task; if (cardFor.get(e)) fillCard(cardFor.get(e), e); });
+    logs.forEach(e => {
+      if (e.task === entry.task) delete e.task;
+      if (cardFor.get(e)) fillCard(cardFor.get(e), e); // later taskings renumber
+    });
   }
   saveLogs();
   cardFor.get(entry)?.remove();
@@ -437,7 +449,7 @@ function addCrewRow(value = '', focus = false) {
   remove.setAttribute('aria-label', editingShift && value ? `Log off ${value}` : 'Remove crew row');
   remove.addEventListener('click', () => {
     row.remove();
-    if (!crewInputs().length && !editingShift) addCrewRow();
+    topUpCrewRows();
     renderCrewChips();
   });
 
@@ -446,7 +458,11 @@ function addCrewRow(value = '', focus = false) {
   if (focus) input.focus();
 }
 
-addCrewBtn.addEventListener('click', () => addCrewRow('', true));
+// Two crew rows to start, then a fresh one whenever they are all filled, up to
+// the six people the boat is surveyed for
+function topUpCrewRows() {
+  while (crewInputs().length < 2 || (crewInputs().length < 4 && crewInputs().every(i => i.value.trim()))) addCrewRow();
+}
 
 // ── Crew by tapping names ───────────────────────────────────────────
 // Names used before are buttons. A tap fills the next empty spot (skipper,
@@ -463,12 +479,13 @@ function takeOffCrew(name) {
   if (sameName(skipperInput.value, name)) skipperInput.value = '';
   else if (sameName(driverInput.value, name)) driverInput.value = '';
   else crewInputs().filter(i => sameName(i.value, name)).forEach(i => i.closest('.crew-row').remove());
-  while (crewInputs().length < 2) addCrewRow();
+  topUpCrewRows();
 }
 
 function putOnCrew(name) {
   const spot = [skipperInput, driverInput, ...crewInputs()].find(i => !i.value.trim());
   if (spot) spot.value = name; else addCrewRow(name);
+  topUpCrewRows();
 }
 
 function renderCrewChips() {
@@ -502,7 +519,7 @@ sameCrewBtn.addEventListener('click', () => {
   driverInput.value = last.driver;
   crewExtras.replaceChildren();
   last.crew.forEach(name => addCrewRow(name));
-  while (crewInputs().length < 2) addCrewRow();
+  topUpCrewRows();
   renderCrewChips();
 });
 
@@ -526,7 +543,7 @@ function fillStartForm(s) {
   if (s) s.crew.forEach(name => addCrewRow(name));
   // Always at least two crew rows (four spots with skipper and driver), so
   // names skipped at the start can be filled in later
-  while (crewInputs().length < 2) addCrewRow();
+  topUpCrewRows();
 
   const off = s ? s.loggedOff : [];
   loggedOffMsg.hidden = !off.length;
@@ -610,7 +627,7 @@ startScreen.addEventListener('change', (e) => {
 
 startScreen.addEventListener('input', (e) => {
   e.target.removeAttribute('aria-invalid');
-  if (e.target.matches('.crew-row input')) renderCrewChips();
+  if (e.target.matches('.crew-row input')) { topUpCrewRows(); renderCrewChips(); }
 });
 
 startCancel.addEventListener('click', showLogScreen);
@@ -949,19 +966,20 @@ markBtn.addEventListener('click', async () => {
 // that tasking. Which stage it is at is worked out from the log itself, so it
 // survives a reload, an undo or a deleted entry.
 const TASK_BLANK = 'Tasking received.';
-const QUICK_TEXT = { departed: 'Departed.', arrived: 'Arrived.', onscene: 'On scene.' };
+const QUICK_TEXT = { departed: 'Departed.', arrived: 'Arrived.' };
 
 function taskInfo(list, id) {
   const own = list.filter(e => e.task === id);
   return {
     id, own,
     entry:    own.find(e => e.kind === 'tasking'),
-    onScene:  own.find(e => e.kind === 'onscene'),
     released: own.find(e => e.kind === 'released')
   };
 }
 
 const taskings = list => list.filter(e => e.kind === 'tasking').map(e => taskInfo(list, e.task));
+// Taskings are numbered in the order they came in, for the tag on every entry
+const taskName = (id, list = logs) => `Tasking ${taskings(list).findIndex(t => t.id === id) + 1}`;
 const activeTask = () => taskings(logs).findLast(t => !t.released) || null;
 
 // The place a sentence is about: one after "at/off/near/to…" beats one just
@@ -1016,9 +1034,7 @@ function logQuick(kind) {
   const task = kind === 'tasking' ? { id: at.toISOString() } : activeTask();
   let text = QUICK_TEXT[kind];
   if (kind === 'tasking') text = TASK_BLANK;
-  if (kind === 'released') {
-    text = `Released. Tasking ${fmtSpan(at - task.entry.timestamp)}${task.onScene ? `, ${fmtSpan(at - task.onScene.timestamp)} on scene` : ''}.`;
-  }
+  if (kind === 'released') text = `Released after ${fmtSpan(at - task.entry.timestamp)}.`;
   clearContinue();
   const entry = addLogEntry(text, { timestamp: at, raw: true, kind, task: task?.id });
   const name = quickRow.querySelector(`[data-quick="${kind}"]`).textContent.replace('🚨', '').trim();
@@ -1044,6 +1060,9 @@ quickRow.addEventListener('click', (e) => {
   beginRecording();
 });
 
+// During a tasking the big button does the same as the microphone
+entryBtn.addEventListener('click', () => dictateBtn.click());
+
 taskRoute.addEventListener('click', () => {
   const place = taskPlace(activeTask());
   if (!place) return;
@@ -1055,22 +1074,22 @@ taskRoute.addEventListener('click', () => {
 function renderPatrol() {
   if (shift) renderShiftSummary();
   const task = activeTask();
-  const show = { departed: !task, arrived: !task, tasking: !task, onscene: task && !task.onScene, released: Boolean(task) };
+  const show = { departed: !task, arrived: !task, tasking: !task, released: Boolean(task) };
   quickRow.querySelectorAll('[data-quick]').forEach(b => { b.hidden = !show[b.dataset.quick]; });
+  entryBtn.hidden = !task;
+  markBtn.hidden = Boolean(task);
   quickRow.classList.toggle('tasked', Boolean(task));
   quickRow.hidden = isListening;
   taskPanel.hidden = !task || isListening;
   if (!task) return;
   const place = taskPlace(task);
-  taskLine.textContent = task.onScene
-    ? `🚨 On scene since ${shortTime(task.onScene.timestamp)} · ${fmtSpan(Date.now() - task.onScene.timestamp)}`
-    : `🚨 Tasked ${shortTime(task.entry.timestamp)} · ${place ? `to ${place.name}` : 'no location heard yet'}`;
-  taskRoute.hidden = Boolean(task.onScene) || !place || !window.jobRoute?.near(place.p);
+  taskLine.textContent = `🚨 ${taskName(task.id)} · ${place ? `to ${place.name}` : 'no location heard yet'} · ${fmtSpan(Date.now() - task.entry.timestamp)}`;
+  taskRoute.hidden = !place || !window.jobRoute?.near(place.p);
 }
 setInterval(() => { if (!appEl.hidden) renderPatrol(); }, 30000);
 
-// ── Finish patrol ───────────────────────────────────────────────────
-// Finishing never wipes anything: the patrol moves to the last five kept on
+// ── Sign off ───────────────────────────────────────────────────
+// Signing off never wipes anything: the patrol moves to the last five kept on
 // this phone, and its report can be sent again from the start screen.
 function loadHistory() {
   try { return JSON.parse(storeGet(HISTORY_KEY)) || []; } catch { return []; }
@@ -1089,7 +1108,7 @@ finishBtn.addEventListener('click', () => {
   warn.hidden = !activeTask();
   warn.textContent = '🚨 A tasking is still open. Keep patrolling and tap Released first, so its end time is logged.';
   document.getElementById('finish-send').hidden = !logs.length;
-  document.getElementById('finish-later').textContent = logs.length ? 'Finish, send later' : 'Finish';
+  document.getElementById('finish-later').textContent = logs.length ? 'Sign off, send later' : 'Sign off';
   finishMsg.textContent = `The last ${HISTORY_MAX} patrols stay on this phone.`;
   finishDialog.showModal();
 });
@@ -1175,9 +1194,8 @@ function buildReportContent(shift, logs) {
     `  ${i + 1}. ${t.entry.text.replace(/^Tasking: ?/, '')}`,
     '     ' + [
       `Tasked ${shortTime(t.entry.timestamp)}`,
-      t.onScene && `On scene ${shortTime(t.onScene.timestamp)}`,
       t.released ? `Released ${shortTime(t.released.timestamp)} (${fmtSpan(t.released.timestamp - t.entry.timestamp)})` : 'Release not logged'
-    ].filter(Boolean).join(' · ')
+    ].join(' · ')
   ]);
 
   const header = [
@@ -1195,7 +1213,7 @@ function buildReportContent(shift, logs) {
   ].join('\n');
 
   const body = logs.map((entry, i) =>
-    `[${String(i + 1).padStart(3, '0')}] ${formatTimestamp(entry.timestamp)}${entry.task ? '  [TASKING]' : ''}\n      ${entry.text}` +
+    `[${String(i + 1).padStart(3, '0')}] ${formatTimestamp(entry.timestamp)}${entry.task ? `  [${taskName(entry.task, logs).toUpperCase()}]` : ''}\n      ${entry.text}` +
     (entry.pos ? `\n      Pos: ${positionLine(entry.pos)}` : '')
   ).join('\n\n');
 

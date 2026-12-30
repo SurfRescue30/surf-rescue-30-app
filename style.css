@@ -1616,10 +1616,10 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 #quick-row #mark-btn { border-color: var(--field); }
 .quick-emoji { font-size: 1.3rem; line-height: 1.1; }
 #quick-row [data-quick="tasking"] { border-color: var(--red); color: var(--red); }
-/* While tasked: On scene is the big one, then Mark, then Released */
-#quick-row.tasked { grid-template-columns: 2fr 1fr 1.4fr; }
-#quick-row.tasked:not(:has([data-quick="onscene"]:not([hidden]))) { grid-template-columns: 1fr 2.4fr; }
-#quick-row [data-quick="onscene"] { background-color: var(--red); border-color: var(--red); color: var(--white); font-size: 1.05rem; }
+/* While tasked: Log entry (green, like the microphone) and Released */
+#quick-row.tasked { grid-template-columns: 1.3fr 1fr; }
+#quick-row #entry-btn { background-color: var(--green); border-color: var(--green); color: var(--white); font-size: 1rem; }
+.task-tag { display: inline-block; padding: 0 0.35rem; border-radius: 5px; background-color: var(--red); color: var(--white); font-size: 0.75rem; font-weight: 800; }
 
 #status-row { display: flex; align-items: center; justify-content: center; gap: 0.6rem; max-width: 640px; }
 #undo-btn,
@@ -1767,3 +1767,8 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) {
   #dictate-btn.listening #mic-disc { animation: none; }
 }
+
+/* Room between Undo or Route and the quick buttons below */
+footer { gap: 0.5rem; }
+#status-msg:empty { display: none; }
+#status-row:not(:has(#undo-btn:not([hidden]))):has(#status-msg:empty) { display: none; }

@@ -170,11 +170,15 @@ await check('Other duty opens a text box', async () => {
   assert(!(await page.isVisible('#duty-other')), 'other text box still shown');
 });
 
-await check('add crew adds more rows than the default two', async () => {
+await check('a new crew row appears when the rows are full, up to six on board', async () => {
   await page.fill('#crew-skipper', 'Matt Pacey');
   await page.fill('#crew-driver', 'Marie Bowen');
-  await page.click('#add-crew-btn');
-  assert(await page.locator('.crew-extra').count() === 3, 'add crew did not add a row');
+  assert(await page.locator('#add-crew-btn').count() === 0, '+ Add crew should be gone');
+  for (const [i, n] of ['A', 'B', 'C', 'D'].entries()) await page.fill(`.crew-extra >> nth=${i}`, n);
+  assert(await page.locator('.crew-extra').count() === 4, 'should stop at four crew rows');
+  await page.locator('.row-remove').last().click();
+  await page.locator('.row-remove').nth(2).click();
+  await page.locator('.row-remove').last().click();
 });
 
 await check('start patrol opens the log with a crew summary', async () => {
@@ -306,8 +310,8 @@ await check('logging off and adding crew records a crew change', async () => {
   for (let i = 0; i < n; i++) {
     if (await rows.nth(i).locator('.crew-extra').inputValue() === 'Nick Tyler') { await rows.nth(i).locator('.row-remove').click(); break; }
   }
-  await page.click('#add-crew-btn');
-  await page.fill('.crew-extra >> nth=-1', 'Doug Lucas');
+  await page.locator('.crew-extra').evaluateAll(els => els.find(e => !e.value).setAttribute('data-free', ''));
+  await page.fill('[data-free]', 'Doug Lucas');
   await page.click('#start-btn');
   const texts = await entryTexts();
   assert(texts.includes('Crew change — Off: Nick Tyler (C). On: Doug Lucas (C).'), `got ${JSON.stringify(texts.at(-1))}`);
@@ -363,7 +367,7 @@ const shownQuick = p => p.$$eval('#quick-row button:not([hidden])', els => els.m
 
 // Separate browser contexts, so they run side by side
 await Promise.all([
-check('tasking: tap, speak, on scene, log entry, released', async () => {
+check('tasking: tap, speak, log entry, released, every entry tagged with the job', async () => {
   const p = await quickCtx(onPatrol);
   assert((await shownQuick(p)).join() === 'Departed,Arrived,Mark,Tasking', `idle buttons ${await shownQuick(p)}`);
   await p.click('[data-quick="departed"]');
@@ -371,46 +375,50 @@ check('tasking: tap, speak, on scene, log entry, released', async () => {
   await p.click('#undo-btn');
   assert((await texts(p)).length === 0, 'undo did not remove it');
   await p.click('[data-quick="tasking"]');
-  assert((await texts(p)).join() === '🚨 Tasking received.', 'tasking not saved before speaking');
+  assert((await texts(p)).join() === '🚨 Tasking 1 received.', 'tasking not saved before speaking');
   await p.waitForFunction(() => window.__speech.active);
   assert(!(await p.isVisible('#quick-row')), 'quick buttons should step aside while recording');
   await p.evaluate(() => window.__speech.say('IRB from Maroubra reports jet ski broken down off boora point'));
   await p.click('#dictate-btn');
   await p.waitForFunction(() => !window.__speech.active);
-  assert((await texts(p)).join('|') === '🚨 Tasking: IRB from Maroubra reports jet ski broken down off Boora Point.', JSON.stringify(await texts(p)));
-  assert((await shownQuick(p)).join() === 'On scene,Mark,Released', `tasked buttons ${await shownQuick(p)}`);
+  assert((await texts(p)).join('|') === '🚨 Tasking 1: IRB from Maroubra reports jet ski broken down off Boora Point.', JSON.stringify(await texts(p)));
+  assert((await shownQuick(p)).join() === 'Log entry,Released', `tasked buttons ${await shownQuick(p)}`);
   assert((await p.textContent('#task-line')).includes('to Boora Point'), await p.textContent('#task-line'));
   await p.waitForSelector('.log-entry .pos');
   await p.reload();
-  assert((await shownQuick(p)).join() === 'On scene,Mark,Released', 'tasking lost on reload');
+  assert((await shownQuick(p)).join() === 'Log entry,Released', 'tasking lost on reload');
   assert(await p.isVisible('#task-route'), 'no Route button for a place on the route list');
   await p.click('#task-route');
   await p.waitForFunction(() => /NM/.test(document.getElementById('route-result').textContent), null, { timeout: 15000 });
   assert(/Boora/.test(await p.textContent('#route-to-btn')), 'route not set to the heard place: ' + await p.textContent('#route-to-btn'));
   await p.click('[data-tab="log"]');
-  await p.click('[data-quick="onscene"]');
-  assert((await shownQuick(p)).join() === 'Mark,Released', `on-scene buttons ${await shownQuick(p)}`);
-  assert((await p.textContent('#task-line')).includes('On scene since'), 'on scene line');
-  await p.click('#dictate-btn');
+  await p.click('#entry-btn');
   await p.waitForFunction(() => window.__speech.active);
   await p.evaluate(() => window.__speech.say('two people on board both fine'));
   await p.click('#dictate-btn');
   await p.waitForFunction(() => !window.__speech.active);
   await p.click('[data-quick="released"]');
   assert((await shownQuick(p)).join() === 'Departed,Arrived,Mark,Tasking', 'buttons did not go back after release');
-  assert(/^Released\. Tasking \d+ min, \d+ min on scene\.$/.test((await texts(p)).at(-1)), (await texts(p)).at(-1));
+  assert(/^Tasking 1 Released after \d+ min\.$/.test((await texts(p)).at(-1)), (await texts(p)).at(-1));
   await p.click('[data-quick="arrived"]');
   const bars = await p.$$eval('.log-entry', els => els.map(e => e.classList.contains('in-task')));
-  assert(bars.join() === 'true,true,true,true,false', `highlight ${bars}`);
-  // Finish: report lists the tasking, patrol is kept, a new one starts clean
+  assert(bars.join() === 'true,true,true,false', `highlight ${bars}`);
+  // Second job gets its own number
+  await p.click('[data-quick="tasking"]');
+  await p.waitForFunction(() => window.__speech.active);
+  await p.click('#dictate-btn');
+  await p.waitForFunction(() => !window.__speech.active);
+  assert((await texts(p)).at(-1) === '🚨 Tasking 2 received.', 'second tasking number');
+  await p.evaluate(() => removeEntry(logs.at(-1)));
+  // Sign off: report lists the tasking, patrol is kept, a new one starts clean
   await p.click('#finish-btn');
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#finish-send')]);
   const body = await readFile(await d.path(), 'utf8');
-  assert(/Taskings: 1\n  1\. IRB from Maroubra.*\n     Tasked \d\d:\d\d · On scene \d\d:\d\d · Released \d\d:\d\d/.test(body), 'report has no tasking summary');
-  assert((body.match(/\[TASKING\]/g) || []).length === 4, 'tasking entries not marked in the report');
+  assert(/Taskings: 1\n  1\. IRB from Maroubra.*\n     Tasked \d\d:\d\d · Released \d\d:\d\d/.test(body), 'report has no tasking summary');
+  assert((body.match(/\[TASKING 1\]/g) || []).length === 3, 'tasking entries not marked in the report');
   await p.waitForSelector('#start-screen:not([hidden])');
   assert((await p.textContent('#last-patrols')).includes('Send again'), 'last patrol not offered');
-  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 5, 'patrol not kept');
+  assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 4, 'patrol not kept');
   await p.click('#same-crew');
   assert(await p.inputValue('#crew-skipper') === 'Ann' && await p.inputValue('#crew-driver') === 'Bo', 'same crew not filled');
   await p.click('#start-btn');
@@ -432,7 +440,7 @@ check('tasking with nothing heard is still saved, and the microphone retries it'
   await p.evaluate(() => window.__speech.say('swimmer missing at coogee'));
   await p.click('#dictate-btn');
   await p.waitForFunction(() => !window.__speech.active);
-  assert((await texts(p)).join() === '🚨 Tasking: swimmer missing at Coogee.', JSON.stringify(await texts(p)));
+  assert((await texts(p)).join() === '🚨 Tasking 1: swimmer missing at Coogee.', JSON.stringify(await texts(p)));
   await p.context().close();
 }),
 
@@ -454,9 +462,9 @@ check('finish: cancelled share keeps the patrol open; only the last 5 are kept',
 check('crew chips fill skipper, driver, then crew, and tap off again', async () => {
   const p = await quickCtx({ surfPatrolCrewNames: ['Ann', 'Bo', 'Cy', 'Di', 'Ed'] });
   for (const n of ['Bo', 'Ann', 'Cy', 'Di', 'Ed']) await p.click(`.chip:has-text("${n}")`);
-  assert(await p.inputValue('#crew-skipper') === 'Bo' && await p.inputValue('#crew-driver') === 'Ann' && await p.locator('.crew-extra').count() === 3, 'chips filled the wrong spots');
+  assert(await p.inputValue('#crew-skipper') === 'Bo' && await p.inputValue('#crew-driver') === 'Ann' && (await p.$$eval('.crew-extra', els => els.map(e => e.value).filter(Boolean))).join() === 'Cy,Di,Ed', 'chips filled the wrong spots');
   await p.click('.chip:has-text("Cy")');
-  assert((await p.$$eval('.crew-extra', els => els.map(e => e.value))).join() === 'Di,Ed', 'tap off failed');
+  assert((await p.$$eval('.crew-extra', els => els.map(e => e.value).filter(Boolean))).join() === 'Di,Ed', 'tap off failed');
   await p.context().close();
 }),
 
