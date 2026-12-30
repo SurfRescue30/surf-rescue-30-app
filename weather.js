@@ -506,7 +506,7 @@
   // Everything comes from the right: a head sea, with the rain and cloud.
   const SCENE_W = 360, SCENE_BASE = 124; // the average water level
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let scene = null, sceneT = 0, sceneSpeed = 1, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
+  let scene = null, sceneT = 0, sceneRaf = 0, sceneLast = 0, sceneVisible = false;
 
   // A small bar at the side, to scale: the whole bar is the biggest single wave,
   // the thick part the average wave
@@ -608,22 +608,13 @@
       sceneRaf = requestAnimationFrame(tick);
       if (now - sceneLast < 30) return;
       // Carry on from where it was after a pause, so nothing jumps
-      sceneT += Math.min(1, (now - sceneLast) / 1000) * sceneSpeed;
+      sceneT += Math.min(1, (now - sceneLast) / 1000);
       sceneLast = now;
       drawFrame(sceneT);
     };
     sceneRaf = requestAnimationFrame(tick);
   }
-  // Real time, or double speed to see more waves go by
-  const speedBtn = $('sea-speed');
-  speedBtn.addEventListener('click', () => {
-    sceneSpeed = sceneSpeed === 1 ? 2 : 1;
-    speedBtn.textContent = `Speed ${sceneSpeed}×`;
-    speedBtn.setAttribute('aria-label', sceneSpeed === 1 ? 'Playing at real speed. Tap for double speed' : 'Playing at double speed. Tap for real speed');
-  });
-  const showSpeed = () => { speedBtn.hidden = calmMotion.matches; };
-  calmMotion.addEventListener?.('change', () => { showSpeed(); drawSea(); });
-  showSpeed();
+  calmMotion.addEventListener?.('change', () => drawSea());
   const showScene = on => {
     sceneVisible = on;
     if (on) { seaScene.unpauseAnimations?.(); runScene(); } else seaScene.pauseAnimations?.();

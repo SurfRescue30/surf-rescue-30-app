@@ -583,11 +583,14 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/Biggest this day/.test(text), 'biggest waves of the day missing');
   const pic = await page.textContent('#sea-scene');
   assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
-  await page.click('#sea-speed');
-  assert(/2×/.test(await page.textContent('#sea-speed')), 'speed button');
+  assert(!(await page.locator('.sea-view button').count()), 'the picture should have no buttons');
+  const sea = () => page.evaluate(() => document.getElementById('sea-scene').innerHTML);
+  await page.locator('#sea-scene').scrollIntoViewIfNeeded();
+  const before = await sea();
+  await page.waitForTimeout(400);
+  assert(before !== await sea(), 'the sea should move by itself');
   assert(/Malabar offshore/.test(await page.textContent('.sea-place')), 'location missing');
   assert(await page.evaluate(() => document.querySelector('.sea-view').nextElementSibling.classList.contains('sea-time')), 'time slider should sit right under the picture');
-  await page.click('#sea-speed');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
   const rainHour = +hours[8].slice(11, 13), sameDay = hours[8].slice(0, 10) === hours[2].slice(0, 10);
