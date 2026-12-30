@@ -403,6 +403,7 @@ check('tasking: tap, speak, arrived, log entry, released, every entry tagged wit
   assert(/Boora/.test(await p.textContent('#route-to-btn')), 'route not set to the heard place: ' + await p.textContent('#route-to-btn'));
   await p.click('[data-tab="log"]');
   await p.click('[data-quick="arrived"]');
+  assert(!(await p.isVisible('#task-route')), 'Route still showing after Arrived');
   await p.waitForSelector('.log-entry:last-child .pos');
   await p.waitForFunction(() => document.querySelector('.log-entry:last-child').getBoundingClientRect().bottom <= document.querySelector('footer').getBoundingClientRect().top + 1, null, { timeout: 3000 }).catch(() => { throw new Error('new entry hidden behind the buttons'); });
   assert((await texts(p)).at(-1) === 'Tasking 1 Arrived.', 'arrived not tagged with the job: ' + (await texts(p)).at(-1));

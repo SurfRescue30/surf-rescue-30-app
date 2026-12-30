@@ -83,7 +83,7 @@ export const SCREENS = [
         use: 'Check the place is right. To correct it, tap the tasking in the log and edit the words.' },
       { selector: '#task-route', title: 'Route',
         what: 'Opens the job route from where the boat is now to that place.',
-        note: 'Shows only when the place is on the job route list. An aid only: the plotter is the authority.' },
+        note: 'Shows on the way, until Arrived is tapped, and only when the place is on the job route list. An aid only: the plotter is the authority.' },
       { selector: '[data-quick="arrived"]', title: 'Arrived',
         what: 'The same Arrived button as always. During a tasking it logs reaching the job.',
         use: 'Everything else goes in with the microphone, as often as needed.',

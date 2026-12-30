@@ -1060,7 +1060,8 @@ function renderPatrol() {
   if (!task) return;
   const place = taskPlace(task);
   taskLine.textContent = `🚨 ${taskName(task.id)} · ${place ? place.name : 'no location heard yet'} · ${fmtSpan(Date.now() - task.entry.timestamp)}`;
-  taskRoute.hidden = !place || !window.jobRoute?.near(place.p);
+  // Only on the way: once there, there is nothing to route to
+  taskRoute.hidden = Boolean(task.arrived) || !place || !window.jobRoute?.near(place.p);
 }
 setInterval(() => { if (!appEl.hidden) renderPatrol(); }, 30000);
 
