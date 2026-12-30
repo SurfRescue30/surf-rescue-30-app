@@ -150,10 +150,21 @@
         <div id="warnings-body"><p class="muted">Loading…</p></div>
       </details>
 
+      <details class="card" id="measured-card" hidden>
+        <summary id="measured-line"></summary>
+        <div id="measured-body"></div>
+        <details id="measured-about">
+          <summary>About these readings</summary>
+          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named in the line above if it's worse than forecast.</p>
+          <p>There's no wave buoy closer than about 13 NM north. The Sydney one is offshore but reports late; when its reading is over 3 hours old, the Collaroy one is shown instead. That one is close inshore and can read low in a southerly.</p>
+          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.</p>
+        </details>
+      </details>
+
       <div class="card" id="sea-card">
         <h2>Coastal Boating Forecast</h2>
-        <p class="sea-place">Malabar offshore</p>
-        <p class="muted" id="sea-empty">Loading forecast…</p>
+        <p class="sea-place">Malabar offshore <span id="wx-updated"></span></p>
+        <div class="muted" id="sea-empty">Loading forecast…</div>
         <div id="sea-body" hidden>
           <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
           <div class="bom-warning" id="sea-warning" hidden></div>
@@ -196,19 +207,8 @@
         </div>
       </div>
 
-      <div class="card" id="measured-card" hidden>
-        <h2>Measured near Malabar</h2>
-        <div id="measured-body"></div>
-        <details id="measured-about">
-          <summary>About these readings</summary>
-          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named above if it's worse than forecast.</p>
-          <p>There's no wave buoy closer than about 13 NM north. The Sydney one is offshore but reports late; when its reading is over 3 hours old, the Collaroy one is shown instead. That one is close inshore and can read low in a southerly.</p>
-          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.</p>
-        </details>
-      </div>
-
       <div class="card">
-        <h2>Forecast for now <span id="wx-updated" class="muted small"></span></h2>
+        <h2>Sun, moon and water</h2>
         <div id="wx-now"><p class="muted">Loading forecast…</p></div>
       </div>
 
@@ -230,10 +230,10 @@
         <button type="button" class="tool-btn" id="map-full-btn" aria-pressed="false">⛶ Full screen map</button>
       </div>
 
-      <div class="card" id="bom-card">
-        <h2>BOM Marine Forecast</h2>
+      <details class="card" id="bom-card">
+        <summary>Full BOM marine forecast</summary>
         <div id="bom-body"><p class="muted">Loading…</p></div>
-      </div>
+      </details>
 
       <div class="card" id="ww-card" hidden>
         <h2>Observed Wind</h2>

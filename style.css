@@ -1482,18 +1482,20 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 /* ── Coastal boating forecast ── */
 #sea-card h2 { margin: 0; }
 .sea-place { margin: 0.1rem 0 1rem; font-size: 1rem; color: #4A5B70; }
-.sea-days { display: flex; gap: 0.25rem; overflow-x: auto; margin: 0 -0.35rem 1rem; }
-.sea-day { flex: 1 0 4.1rem; position: relative; }
+/* All five days fit without swiping, down to 320px */
+.sea-days { display: flex; gap: 2px; margin: 0 -0.5rem 1rem; }
+.sea-day { flex: 1 1 0; min-width: 0; position: relative; }
 .sea-day input { position: absolute; opacity: 0; inset: 0; }
 .sea-day > span {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-height: 78px;
-  padding: 0.45rem 0.35rem 0.5rem;
+  padding: 0.45rem 0.15rem 0.5rem;
   border: 2px solid transparent;
   border-radius: 10px;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -1611,15 +1613,15 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .sea-words { font-size: 1rem; line-height: 1.55; }
 #sea-warning { margin-bottom: 0.8rem; padding: 0.5rem 0.7rem; border-radius: 10px; font-weight: 700; }
 #sea-tiles { margin: 1.2rem 0 0.8rem; }
-:is(#sea-card, #measured-card) details { border-top: 1px solid var(--line); }
-:is(#sea-card, #measured-card) summary {
+:is(#sea-card details, #measured-about) { border-top: 1px solid var(--line); }
+:is(#sea-card, #measured-about) summary {
   display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0; padding: 0; border: none;
   font-size: 0.95rem; font-weight: 700; text-transform: none; letter-spacing: 0;
 }
-:is(#sea-card, #measured-card) summary::-webkit-details-marker { display: none; }
-:is(#sea-card, #measured-card) summary::after { content: '›'; font-size: 1.5rem; transform: rotate(90deg); margin-right: 0.3rem; }
-:is(#sea-card, #measured-card) details[open] summary::after { transform: rotate(-90deg); }
-:is(#sea-card, #measured-card) details > p { margin: 0 0 0.7rem; }
+:is(#sea-card, #measured-about) summary::-webkit-details-marker { display: none; }
+:is(#sea-card, #measured-about) summary::after { content: '›'; font-size: 1.5rem; transform: rotate(90deg); margin-right: 0.3rem; }
+:is(#sea-card details, #measured-about)[open] summary::after { transform: rotate(-90deg); }
+:is(#sea-card details, #measured-about) > p { margin: 0 0 0.7rem; }
 #sea-card .bom-period { padding: 0; margin-bottom: 0.7rem; }
 .sea-foot { padding-top: 0.7rem; border-top: 1px solid var(--line); font-size: 0.85rem; color: #4A5B70; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1629,4 +1631,11 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .tile.is-old .tile-big { color: var(--grey); }
 .measured-over, .warnings-stale { font-weight: 700; color: #8A1500; }
 #measured-body .tiles { margin-bottom: 0.6rem; }
-.measured-over { margin-bottom: 0.7rem; }
+#measured-card { padding: 0 0.9rem; }
+#measured-card > summary { margin: 0; padding: 0.55rem 0; font-size: 0.95rem; font-weight: 400; line-height: 1.35; }
+.measured-text > span { display: block; }
+.measured-when { font-size: 0.8rem; color: var(--grey); }
+#measured-card .measured-over { font-size: 0.85rem; }
+#wx-updated:not(:empty)::before { content: '· updated '; }
+@media (max-width: 599px) { #wx-now .tile:nth-child(3) { grid-column: 1 / -1; } }
+#wx-updated { font-size: 0.8rem; }
