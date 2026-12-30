@@ -1586,7 +1586,6 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
 /* No room for every third hour on the smallest phones */
 @media (max-width: 359px) { .sea-hours .is-mid { visibility: hidden; } }
-.sea-hint { margin: 0.2rem 0 0; text-align: center; font-size: 0.85rem; color: #4A5B70; }
 .is-storm .s-sky { fill: #A3AFBB; }
 .is-storm .s-cloud { fill: #66727F; }
 .s-flash { fill: #FFFFFF; }
