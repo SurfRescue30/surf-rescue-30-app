@@ -1564,20 +1564,26 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .sea-bar .rate-ok { height: 8px; }
 .sea-bar .rate-risky { height: 12px; }
 .sea-bar .rate-danger { height: 18px; }
+/* The dot takes the hour's colour; the navy ring keeps it easy to find in the sun */
+.sea-slide { --dot: var(--green); }
+.sea-slide[data-rate="risky"] { --dot: #EFA500; }
+.sea-slide[data-rate="danger"] { --dot: var(--red); }
 .sea-slide input { position: relative; display: block; width: 100%; height: 48px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .sea-slide input::-webkit-slider-runnable-track { height: 48px; background: none; }
 .sea-slide input::-moz-range-track { height: 48px; background: none; }
 .sea-slide input::-webkit-slider-thumb {
   -webkit-appearance: none; width: 32px; height: 32px; margin-top: 8px;
-  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+  border: 4px solid var(--white); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--navy);
 }
 .sea-slide input::-moz-range-thumb {
   box-sizing: border-box; width: 32px; height: 32px;
-  border: 4px solid var(--white); border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 2px var(--navy);
+  border: 4px solid var(--white); border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--navy);
 }
 .sea-slide input:focus-visible { outline: 3px solid #0055AA; outline-offset: 2px; border-radius: 10px; }
 .sea-hours { font-size: 0.8rem; font-weight: 600; color: #4A5B70; }
 .sea-hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
+/* No room for every third hour on the smallest phones */
+@media (max-width: 359px) { .sea-hours .is-mid { visibility: hidden; } }
 .sea-hint { margin: 0.2rem 0 0; text-align: center; font-size: 0.85rem; color: #4A5B70; }
 .is-storm .s-sky { fill: #A3AFBB; }
 .is-storm .s-cloud { fill: #66727F; }

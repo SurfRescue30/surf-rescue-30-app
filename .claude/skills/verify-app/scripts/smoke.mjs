@@ -577,6 +577,14 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/09:00$/.test(await page.textContent('#sea-hour')), 'later button');
   await page.locator('#sea-range').fill('0');
   assert(/00:00$/.test(await page.textContent('#sea-hour')), 'slider');
+  assert((await page.locator('#sea-hours').innerText()).replace(/\s+/g, ' ').trim() === '00 03 06 09 12 15 18 21', 'hour labels every 3 hours');
+  const dot = await page.evaluate(() => {
+    const s = document.getElementById('sea-slide'), was = s.dataset.rate;
+    const get = r => { s.dataset.rate = r; return getComputedStyle(s).getPropertyValue('--dot').trim(); };
+    const all = ['ok', 'risky', 'danger'].map(get); s.dataset.rate = was;
+    return { all, was, badge: document.getElementById('sea-rating').className };
+  });
+  assert(new Set(dot.all).size === 3 && dot.badge.includes('rate-' + dot.was), `slider dot colour ${JSON.stringify(dot)}`);
   assert(await page.isDisabled('#sea-prev'), 'earlier button not disabled at midnight');
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);

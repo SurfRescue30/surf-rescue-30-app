@@ -412,7 +412,7 @@
     $('sea-bar').replaceChildren(...day.hours.map(x => {
       return el('i', `rate-${RATINGS[x.level].id}`);
     }));
-    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', null, x.hour % 6 === 0 ? String(x.hour).padStart(2, '0') : '')));
+    $('sea-hours').replaceChildren(...day.hours.map(x => el('span', x.hour % 6 ? 'is-mid' : null, x.hour % 3 === 0 ? String(x.hour).padStart(2, '0') : '')));
     $('sea-prev').disabled = pos === 0;
     $('sea-next').disabled = pos === day.hours.length - 1;
     $('sea-hour').textContent = clock;
