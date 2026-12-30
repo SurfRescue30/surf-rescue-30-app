@@ -349,9 +349,21 @@
       field.focus();               // back on the field it was opened from
     });
     syncField();
+    return choose;
   }
-  makePicker(fromSel, 'from', true, '📍 Current GPS position');
-  makePicker(toSel, 'to', false, 'Choose job location…');
+  const pickFrom = makePicker(fromSel, 'from', true, '📍 Current GPS position');
+  const pickTo = makePicker(toSel, 'to', false, 'Choose job location…');
+
+  // For a tasking on the Log: route from here to the listed place nearest the
+  // one that was heard, if there is one close by
+  const nearest = p => {
+    const best = places.map((q, i) => ({ i, nm: distanceNm(p.lat, p.lon, q.lat, q.lon) })).sort((a, b) => a.nm - b.nm)[0];
+    return best && best.nm <= 0.5 ? String(best.i) : null;
+  };
+  window.jobRoute = {
+    near: p => nearest(p) !== null,
+    goTo: p => { const to = nearest(p); if (to === null) return; pickFrom('gps'); pickTo(to); }
+  };
 
   const pad3 = n => String(Math.round(n) % 360).padStart(3, '0');
   const fmtMins = h => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };

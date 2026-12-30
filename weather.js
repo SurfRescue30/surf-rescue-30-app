@@ -770,8 +770,11 @@
     warnBadge.textContent = list.length ? String(list.length) : '';
     warnBadge.setAttribute('aria-label', `${list.length} weather warnings`);
     warnBanner.hidden = !list.length;
+    const startWarning = $('start-warning');
+    startWarning.hidden = !list.length;
     if (list.length) {
       warnBanner.textContent = `⚠️ ${list[0].title}${list.length > 1 ? ` (+${list.length - 1} more)` : ''}`;
+      startWarning.textContent = warnBanner.textContent;
     }
   }
 

@@ -17,8 +17,8 @@ Mobile-first voice log and toolkit for the Surf Rescue 30 offshore rescue boat (
 ## Files
 | File | Role |
 |---|---|
-| `index.html` / `style.css` | Start screen, tabs (Log, Weather, Tools, Info), edit dialog. The page scrolls; the red/yellow header scrolls away and `#sticky-top` (tabs + boundary bar) stays pinned; the mic footer is sticky at the bottom |
-| `script.js` | Log, shift/crew, recording, tabs, report |
+| `index.html` / `style.css` | Start screen, tabs (Log, Weather, Tools, Info), edit and finish dialogs. The page scrolls; the red/yellow header scrolls away and `#sticky-top` (boundary bar) stays pinned; `#bottom-bar` (tabs either side of a big centred microphone, Matt's choice, Dec 2026) is pinned on every tab, with the quick log buttons above it on the Log |
+| `script.js` | Log, shift/crew (tap names used before), recording, tabs, quick buttons and taskings, finish patrol, report |
 | `vocab.js` | Transcript clean-up: place names, mishearings, marine terms, 12/24h times. Phrase hints for Chrome |
 | `places.js` | Generated place list (Central Coast → Illawarra) with OSM coordinates; `confirmed:false` = nickname for the skipper to check |
 | `geo.js` | DDM/DMS formatting, distance/bearing, nearest landmark, position parsing |
@@ -35,17 +35,20 @@ Mobile-first voice log and toolkit for the Surf Rescue 30 offshore rescue boat (
 | `tools.js` | Speed/distance/time calculator, fuel range (rule of thirds) |
 | `config.js` | `dataUrl` (raw URL of `weather.json`), forecast point (must stay offshore, with `cell_selection=sea`: at 151.27 the wind came from a land cell and read half the real strength) |
 | `sw.js` / `manifest.webmanifest` / `icons/` | App shell cache (cache-first, so it opens instantly on one bar; a new version installs in the background and is used from the next open), Home Screen install |
-| `.github/workflows/weather-data.yml` + `data-scripts/fetch_weather.mjs` | Meant to be every 30 min (see Known gaps): measured wind (BOM IDN60920: Little Bay, Kurnell) and wave buoys (AODN: Sydney, Collaroy), BOM coastal/local waters forecasts and current NSW warning products via BOM's anonymous FTP, WillyWeather via API (repo secret `WW_API_KEY`), published to the `weather-data` branch |
+| `.github/workflows/weather-data.yml` + `data-scripts/fetch_weather.mjs` | Every 30 min (see Known gaps): measured wind (BOM IDN60920: Little Bay, Kurnell) and wave buoys (AODN: Sydney, Collaroy), BOM coastal/local waters forecasts and current NSW warning products via BOM's anonymous FTP, WillyWeather via API (repo secret `WW_API_KEY`), published to the `weather-data` branch |
 | `data-scripts/` | Regenerate `places.js` and `coast.js` from OpenStreetMap; build `weather.json` |
 
-Storage keys: `surfPatrolLogs`, `surfPatrolShift`, `surfPatrolCrewNames`, `surfPatrolDraft`, `surfPatrolTab`, `surfPatrolBoundaryAlarm`, `surfPatrolFuel`, `surfPatrolUnits`, `surfPatrolRoute`, `surfPatrolWx` / `surfPatrolFeed` (weather caches).
+Storage keys: `surfPatrolLogs`, `surfPatrolShift`, `surfPatrolCrewNames`, `surfPatrolHistory` (last 5 finished patrols), `surfPatrolDraft`, `surfPatrolTab`, `surfPatrolBoundaryAlarm`, `surfPatrolFuel`, `surfPatrolUnits`, `surfPatrolRoute`, `surfPatrolWx` / `surfPatrolFeed` (weather caches).
 
 **Bump `CACHE` in `sw.js` on every change to an app file** — the app opens from the phone's copy, so without a bump the change never reaches crew phones. When adding a file the app loads, also add it to `SHELL`.
 
 Never use `confirm()`/`alert()`: browsers label them with the site address. Use `askConfirm()` (in-app dialog) or a status message.
 
 ## Recording behaviour
-Push to talk: one tap starts one recognition session, the next tap stops and saves it. Never restart sessions automatically — on Android every start plays the phone's tone and re-sends earlier words. The transcript is rebuilt from the session's full `event.results` on every event and merged so Android's cumulative results ("departing", "departing Botany", …) don't repeat. If the phone ends the session itself (long silence), what was heard is saved and the button offers "Continue entry" for 60 s, which appends to that same entry. Entries are timestamped at the start of recording and get a GPS position if available.
+Push to talk: one tap starts one recognition session, the next tap stops and saves it. Never restart sessions automatically — on Android every start plays the phone's tone and re-sends earlier words. The transcript is rebuilt from the session's full `event.results` on every event and merged so Android's cumulative results ("departing", "departing Botany", …) don't repeat. If the phone ends the session itself (long silence), what was heard is saved and the microphone offers "Continue" for 60 s, which appends to that same entry. Entries are timestamped at the start of recording and get a GPS position if available.
+
+## Quick buttons and taskings
+Departed (leaving), Arrived (a planned stop), Mark, and 🚨 Tasking (SurfCom gives the boat a job). Each saves the time at once and adds the position when the GPS answers; all but Tasking and Mark offer Undo. Tasking saves first, then starts the microphone for what and where; the heard place shows on the tasking line with a Route button if it is within 0.5 NM of a place on the job-route list. The buttons then become On scene and Released. The stage is worked out from the log (`kind` and `task` on entries), never stored separately; everything logged until Released carries the tasking's id and a red bar. Finish replaces New Patrol and End of Shift: it never wipes, it moves the patrol to `surfPatrolHistory`. Keep the archive low-key (crew request): one "Last patrol" line on the start screen.
 
 ## Known gaps (Oct 2026)
 - Dictation needs signal (Chrome/Safari speech is server-based). The app itself opens offline.
@@ -53,7 +56,7 @@ Push to talk: one tap starts one recognition session, the next tap stops and sav
 - The boundary alarm only runs while the app is open on screen (web apps get no background GPS). Notifications on iPhone/iPad need the app added to the Home Screen.
 - Boundary data covers South Head → Cape Baily only; Botany Bay interior is excluded (all within 2 NM).
 - BOM's website refuses automated requests; only use the FTP service for BOM files. Don't spoof a browser user agent.
-- GitHub starts the "every 30 min" weather job only about every 7 hours (median of 100 runs, Dec 2026; longest gap 26 h), so BOM warnings and measured readings can be hours old. The app says so after 2 h. A branch push runs the job as a rehearsal; only `main` publishes.
+- GitHub's own schedule starts the "every 30 min" weather job only about every 7 hours, so a free cron-job.org timer (Mia's account) starts it every 30 min instead (since 30 Dec 2026). It uses a GitHub key that expires about December 2027; if the timer stops, readings go hours old and the app says so after 2 h. A branch push runs the job as a rehearsal; only `main` publishes.
 - WillyWeather field names in `fetch_weather.mjs` need checking against the first live response once `WW_API_KEY` is set.
 
 ## Stakeholder app guide
