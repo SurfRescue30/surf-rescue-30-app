@@ -21,7 +21,7 @@ Mobile-first voice log and toolkit for the Surf Rescue 30 offshore rescue boat (
 | `script.js` | Log, shift/crew (tap names used before), recording, tabs, quick buttons and taskings, sign off, report |
 | `vocab.js` | Transcript clean-up: place names, mishearings, marine terms, 12/24h times. Phrase hints for Chrome |
 | `places.js` | Generated place list (Central Coast → Illawarra) with OSM coordinates; `confirmed:false` = nickname for the skipper to check |
-| `geo.js` | DDM/DMS formatting, distance/bearing, nearest landmark, position parsing |
+| `geo.js` | DDM/DMS formatting, distance/bearing, position parsing, and `describePlace()` with the short `LOG_PLACES` list: entries show a place ("0.8 NM off Maroubra"), not GPS numbers, because the skipper copies them onto a paper log (Dec 2026). Off the open coast it names what the boat is level with; on beaches shared by clubs (`SHARED_BEACHES`: Bondi, Maroubra, Cronulla) it names the club straight in from the boat. The numbers are always saved, shown when an entry is tapped and listed at the end of the report |
 | `tide.js` / `tide-constants.js` | Fort Denison tide predictions on the phone (harmonic constants with nodal corrections). Refit yearly: `python3 data-scripts/fit_tides.py h333.csv tide-constants.js` with https://uhslc.soest.hawaii.edu/data/csv/fast/hourly/h333.csv |
 | `moon.js` | Moon phase, % lit, rise/set and an SVG moon drawn as seen from Sydney (waxing lit on the left), all on the phone |
 | `coast.js` | Generated coastline + outcrops (South Head → Cape Baily), pre-computed 2 NM / warning lines, and the detailed navigable-water grid for routing (Figure Eight Pools → Long Reef, harbour, Botany Bay/Georges River, Port Hacking) |

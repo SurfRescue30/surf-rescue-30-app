@@ -634,9 +634,9 @@ footer {
 .log-entry .pos {
   display: block;
   margin-top: 0.1rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #4A5B70;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #3A4B60;
 }
 
 .log-entry:focus-visible {

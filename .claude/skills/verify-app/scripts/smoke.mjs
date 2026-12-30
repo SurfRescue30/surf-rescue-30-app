@@ -209,13 +209,32 @@ await check('IRB is understood however the phone spells it', async () => {
   assert(!wrong.length, wrong.join('; '));
 });
 
-await check('voice entries get a GPS position and nearest landmark', async () => {
+await check('voice entries say where they were by place name, with the GPS numbers behind a tap', async () => {
   await page.waitForFunction(() => document.querySelector('.log-entry:last-child .pos'), null, { timeout: 5000 });
   const pos = await page.textContent('.log-entry:last-child .pos');
   // The crew want the log compact: spacing around an entry's own lines stays small
   const spare = await page.$eval('.log-entry:last-child', e => e.offsetHeight - ['.timestamp', '.text', '.pos'].reduce((h, q) => h + e.querySelector(q).getBoundingClientRect().height, 0));
   assert(spare < 28, `log entry has ${spare}px of spare height`);
-  assert(/33°58\.\d{3}′S 151°16\.\d{3}′E/.test(pos) && /NM \d{3}°T from|at /.test(pos), `pos "${pos}"`);
+  assert(/^📍 \d\.\d NM off Boora Point$/.test(pos), `pos "${pos}"`);
+  await page.locator('.log-entry').last().click();
+  assert(/GPS 33°58\.\d{3}′S 151°16\.\d{3}′E/.test(await page.textContent('#edit-pos')), 'GPS numbers not in the edit box');
+  await page.click('#edit-dialog button[value="cancel"]');
+  const wrong = await page.evaluate(() => {
+    const at = [['Diamond Bay', -33.8625, 151.2855], ['Coogee', -33.9212, 151.2595], ['Kurnell', -34.0025, 151.2165], ['Botany Boat Ramp', -33.9585, 151.1995],
+      ['Malabar Boat Ramp', -33.965, 151.2558], ['1.5 NM off Maroubra', -33.9474, 151.288], ['0.4 NM off Coogee', -33.921, 151.2665],
+      ['1.0 NM off South Maroubra', -33.9525, 151.2774], ['Rose Bay', -33.866, 151.262]];
+    const out = at.map(([want, ...p]) => [want, describePlace(...p)]).filter(([a, b]) => a !== b).map(x => x.join(' != '));
+    // Neighbouring clubs on one beach: straight out from each, near and far, stays that club
+    for (const [names, sea] of [[['North Bondi', 'Bondi'], [-0.86, 0.6]], [['Maroubra', 'South Maroubra'], [0, 1.2]], [['Wanda', 'Elouera', 'North Cronulla', 'Cronulla'], [-0.51, 1.04]]]) {
+      for (const name of names) for (const nm of name.includes('Bondi') ? [0.05, 0.3] : [0.05, 0.3, 0.7]) { // further out from Bondi is level with Tamarama
+        const p = LOG_PLACES.find(x => x.name === name);
+        const got = describePlace(p.lat + sea[0] * nm / 60, p.lon + sea[1] * nm / 60);
+        if (got.replace(/^.* off /, '') !== name) out.push(`${nm} NM out from ${name} reads ${got}`);
+      }
+    }
+    return out;
+  });
+  assert(!wrong.length, wrong.join('; '));
 });
 
 await check('live box shows words as they are heard', async () => {
@@ -333,7 +352,7 @@ await check('end of shift report has duty, crew, logged-off crew and positions',
   assert(body.includes('Duty     : Patrol'), 'report missing duty');
   assert(body.includes('S  Matt Pacey') && body.includes('D  Marie Bowen') && body.includes('C  Doug Lucas'), 'report missing crew');
   assert(/Logged off:\n\s+C  Nick Tyler \(off \d\d:\d\d\)/.test(body), 'report missing logged-off crew');
-  assert(/Pos: 33°58\.\d{3}′S/.test(body), 'report missing positions');
+  assert(/Location: \d\.\d NM off Boora Point/.test(body) && /GPS positions\n\[\d{3}\] \d\d:\d\d  33°58\.\d{3}′S/.test(body), 'report missing positions');
   // Sending finishes the patrol; the checks after this need one running
   await page.waitForSelector('#start-screen:not([hidden])');
   await page.click('#start-btn');

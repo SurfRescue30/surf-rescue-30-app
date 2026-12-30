@@ -119,11 +119,6 @@ function saveLogs() {
   renderPatrol();
 }
 
-function positionLine(pos) {
-  const where = describeFromLandmark(pos.lat, pos.lon);
-  return `${formatDDM(pos.lat, pos.lon)}${where ? ' · ' + where : ''}`;
-}
-
 function fillCard(card, entry) {
   card.replaceChildren();
   card.classList.toggle('in-task', Boolean(entry.task));
@@ -150,7 +145,7 @@ function fillCard(card, entry) {
   if (entry.pos) {
     const posSpan = document.createElement('span');
     posSpan.className = 'pos';
-    posSpan.textContent = '📍 ' + positionLine(entry.pos);
+    posSpan.textContent = '📍 ' + describePlace(entry.pos.lat, entry.pos.lon);
     card.append(posSpan);
   }
 }
@@ -247,9 +242,12 @@ function askConfirm(message, okLabel) {
 // ── Edit / delete dialog (tap an entry) ─────────────────────────────
 let editing = null;
 
+const editPos = document.getElementById('edit-pos');
 function openEditor(entry) {
   editing = entry;
   editText.value = entry.text;
+  editPos.hidden = !entry.pos;
+  if (entry.pos) editPos.textContent = `📍 ${describePlace(entry.pos.lat, entry.pos.lon)} · GPS ${formatDDM(entry.pos.lat, entry.pos.lon)}`;
   editDialog.showModal();
   editText.focus();
 }
@@ -1193,11 +1191,16 @@ function buildReportContent(shift, logs) {
 
   const body = logs.map((entry, i) =>
     `[${String(i + 1).padStart(3, '0')}] ${formatTimestamp(entry.timestamp)}${entry.task ? `  [${taskName(entry.task, logs).toUpperCase()}]` : ''}\n      ${entry.text}` +
-    (entry.pos ? `\n      Pos: ${positionLine(entry.pos)}` : '')
+    (entry.pos ? `\n      Location: ${describePlace(entry.pos.lat, entry.pos.lon)}` : '')
   ).join('\n\n');
+
+  // The numbers stay available, out of the way of copying onto the paper log
+  const gps = logs.flatMap((entry, i) => entry.pos
+    ? [`[${String(i + 1).padStart(3, '0')}] ${shortTime(entry.timestamp)}  ${formatDDM(entry.pos.lat, entry.pos.lon)}`] : []);
 
   const footer = [
     '',
+    ...(gps.length ? ['----------------------------------------', 'GPS positions', ...gps] : []),
     '========================================',
     '           END OF SHIFT REPORT',
     '========================================',

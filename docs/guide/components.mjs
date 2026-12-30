@@ -51,7 +51,7 @@ export const SCREENS = [
         what: 'The duty and when the patrol started, plus crew names if any were added.',
         use: 'Tap it to correct details or add crew. Entries are kept. If names are added, the report includes them and records later crew changes.' },
       { selector: '.log-entry', title: 'Log entry',
-        what: 'One observation: time it was started, the words, and the position with the nearest landmark (for example "0.2 NM 096°T from Boora Point").',
+        what: 'One observation: time it was started, the words, and where the boat was (for example "0.8 NM off Maroubra"), ready to copy onto the paper log. Tap the entry for the GPS numbers; the report lists them all at the end.',
         use: 'Tap to edit or delete. Swipe sideways also deletes, after an in-app confirmation. Entries are saved instantly and survive the app closing.',
         data: 'Speech to text with local place names, marine terms and 24-hour times corrected; phone GPS.' },
       { selector: '.log-entry.in-task', title: 'Tasking entries',
