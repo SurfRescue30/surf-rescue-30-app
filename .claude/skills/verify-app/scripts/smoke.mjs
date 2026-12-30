@@ -480,15 +480,19 @@ await check('weather: measured readings show their age, grey out, drop off, and 
   };
   const w = (name, m, kn) => ({ name, at: ago(m), kn, gust: kn + 8, dir: 'S' });
   const b = (name, m, hs, offshore) => ({ name, at: ago(m), hs, offshore, period: 8, dir: 180 });
-  const [fresh, old, gone, none] = await Promise.all([
+  const [fresh, old, swap, gone, none] = await Promise.all([
     show({ wind: [w('Little Bay', 20, 16), w('Kurnell', 20, 40)], buoys: [b('Sydney buoy', 50, 2.6, true), b('Collaroy buoy', 30, 9, false)] }),
     show({ wind: [w('Kurnell', 100, 40)], buoys: [b('Sydney buoy', 200, 5, true)] }, ago(100)),
+    show({ wind: [w('Little Bay', 100, 12), w('Kurnell', 20, 14)], buoys: [b('Sydney buoy', 200, 5, true), b('Collaroy buoy', 30, 1, false)] }),
     show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Sydney buoy', 400, 5, true)] }, ago(300)),
     show(undefined)]);
-  assert(fresh.tiles === 4 && !fresh.old && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
+  assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves, Sydney/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
   assert(/Worse than forecast: Kurnell measured 40 kn.*Sydney buoy measured 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
+  assert(swap.tiles === 2 && !swap.old && /Wind, Kurnell/.test(swap.text) && /Waves, Collaroy[\s\S]*may read low/.test(swap.text), JSON.stringify(swap));
   assert(gone.tiles === 0 && /No recent readings/.test(gone.text), JSON.stringify(gone));
+  const order = await page.evaluate(() => ['warnings-card', 'sea-card', 'measured-card', 'wx-now'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
+  assert(order, 'weather cards out of order');
   assert(none.hidden, 'card shown with no measurements in the feed');
   assert(/none current/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
 });
@@ -557,7 +561,8 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
   assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
-  assert(/BOM for/.test(await page.textContent('#sea-bom')) && await page.isVisible('#sea-warning'), 'BOM for today missing');
+  assert(/BOM for/.test(await page.textContent('#sea-bom')) && (await page.isVisible('#sea-warning') || /Strong Wind Warning/i.test(await page.textContent('#warnings-summary'))), 'BOM for today missing');
+  assert(!(await page.isVisible('#sea-warning')) || !(await page.textContent('#sea-warning')).includes((await page.textContent('#warnings-body strong')).replace('⚠️ ', '')), 'same warning shown twice');
   await page.click('#sea-bom-box summary');
   assert(await page.isVisible('#sea-bom'), 'BOM forecast does not open');
   assert(await page.locator('#sea-bar i').count() === +(await page.getAttribute('#sea-range', 'max')) + 1, 'one bar segment per hour');

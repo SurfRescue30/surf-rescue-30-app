@@ -644,7 +644,8 @@
   // The official forecast for the chosen day, next to the model's numbers
   function renderSeaBom(key) {
     const p = bomDay(key);
-    $('sea-warning').hidden = !p?.warning;
+    // Not repeated when the warnings line just above already names it
+    $('sea-warning').hidden = !p?.warning || p.warning === topWarning;
     $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
     const box = $('sea-bom');
     box.replaceChildren();
@@ -749,13 +750,15 @@
       .filter(w => SYDNEY.test(`${w.title} ${w.area}`) || (!/illawarra/i.test(w.title) && !w.area));
   }
 
+  let topWarning = '';   // the one named on the warnings line
   function renderWarnings(all, at) {
     const list = sydneyWarnings(all);
+    topWarning = list[0]?.title || '';
     // "None current" is only true if BOM was checked recently
     const stale = Date.now() - at > 2 * 3600000;
     // Collapsed by default: the summary line carries the count and the first warning
     warningsSummary.textContent = list.length
-      ? `⚠️ ${list.length} warning${list.length > 1 ? 's' : ''} — ${list[0].title}`
+      ? `⚠️ ${list.length} warning${list.length > 1 ? 's' : ''} — ${list[0].title.replace(/ for Sydney Coast$/i, '')}`
       : stale ? `Warnings — none when checked ${ageLabel(at)}` : 'Warnings — none current';
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
@@ -820,10 +823,14 @@
     const buoys = (m.buoys || []).filter(r => mins(r) < AGE.buoy.drop);
     const when = r => `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`;
     const cls = (r, a) => mins(r) >= a.old ? 'is-old' : '';
-    const tiles = wnd.map(r => tile(r.name, `${fmt(wind(r.kn))} ${windLabel()} ${r.dir}`,
-      [r.gust == null ? '' : `gusts ${fmt(wind(r.gust))} ${windLabel()}`, when(r)].filter(Boolean), cls(r, AGE.wind)));
-    buoys.forEach(buoy => tiles.push(tile(`${buoy.name}, ${buoy.offshore ? 'offshore' : 'inshore'}`, `${fmt(buoy.hs, 1)} m ${buoy.dir == null ? '' : compass(buoy.dir)}`,
-      [buoy.period ? `${fmt(buoy.period)} s period` : '', when(buoy)].filter(Boolean), cls(buoy, AGE.buoy))));
+    // One wind and one wave reading: the closest station and the offshore buoy,
+    // unless theirs is old and the other's isn't. (Both lists are in that order.)
+    const pick = (list, a) => list.find(r => mins(r) < a.old) || list[0];
+    const w = pick(wnd, AGE.wind), b = pick(buoys, AGE.buoy), tiles = [];
+    if (w) tiles.push(tile(`Wind, ${w.name}`, `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`,
+      [w.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`, when(w)].filter(Boolean), cls(w, AGE.wind)));
+    if (b) tiles.push(tile(`Waves, ${b.name.replace(' buoy', '')}`, `${fmt(b.hs, 1)} m ${b.dir == null ? '' : compass(b.dir)}`,
+      [b.offshore ? 'offshore buoy' : 'inshore, may read low', when(b)], cls(b, AGE.buoy)));
     body.replaceChildren();
     if (!tiles.length) {
       body.append(el('p', 'muted', 'No recent readings. Check BOM directly.'));
@@ -845,8 +852,7 @@
       if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy measured ${fmt(buoy.hs, 1)} m waves, forecast was ${fmt(f, 1)} m`);
     }
     if (over.length) body.append(el('p', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}.`));
-    body.append(grid, el('p', 'muted small', 'Wind stations are on land, so expect more offshore. Both buoys are about 13 NM north; the inshore one can read low in a southerly.'),
-      el('p', 'muted small', 'Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.'));
+    body.append(grid);
   }
 
   function renderWw(ww) {

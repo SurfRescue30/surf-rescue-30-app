@@ -145,28 +145,10 @@
         </div>
         <p>Loading weather…</p>
       </div>
-      <div class="unit-row">
-        <span id="wind-unit-label">Wind speed in</span>
-        <div class="segmented" id="wind-unit" role="radiogroup" aria-labelledby="wind-unit-label">
-          <label><input type="radio" name="wind-unit" value="kn" /><span>Knots</span></label>
-          <label><input type="radio" name="wind-unit" value="kmh" /><span>km/h</span></label>
-        </div>
-      </div>
-
       <details class="card" id="warnings-card">
         <summary id="warnings-summary">Warnings</summary>
         <div id="warnings-body"><p class="muted">Loading…</p></div>
       </details>
-
-      <div class="card" id="measured-card" hidden>
-        <h2>Measured</h2>
-        <div id="measured-body"></div>
-      </div>
-
-      <div class="card">
-        <h2>Forecast for now <span id="wx-updated" class="muted small"></span></h2>
-        <div id="wx-now"><p class="muted">Loading forecast…</p></div>
-      </div>
 
       <div class="card" id="sea-card">
         <h2>Coastal Boating Forecast</h2>
@@ -205,6 +187,30 @@
           </details>
           <p class="sea-foot">The colours are a guide only. The skipper decides.</p>
         </div>
+      </div>
+
+      <div class="unit-row">
+        <span id="wind-unit-label">Wind speed in</span>
+        <div class="segmented" id="wind-unit" role="radiogroup" aria-labelledby="wind-unit-label">
+          <label><input type="radio" name="wind-unit" value="kn" /><span>Knots</span></label>
+          <label><input type="radio" name="wind-unit" value="kmh" /><span>km/h</span></label>
+        </div>
+      </div>
+
+      <div class="card" id="measured-card" hidden>
+        <h2>Measured near Malabar</h2>
+        <div id="measured-body"></div>
+        <details id="measured-about">
+          <summary>About these readings</summary>
+          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named above if it's worse than forecast.</p>
+          <p>There's no wave buoy closer than about 13 NM north. The Sydney one is offshore but reports late; when its reading is over 3 hours old, the Collaroy one is shown instead. That one is close inshore and can read low in a southerly.</p>
+          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.</p>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>Forecast for now <span id="wx-updated" class="muted small"></span></h2>
+        <div id="wx-now"><p class="muted">Loading forecast…</p></div>
       </div>
 
       <div class="card">
