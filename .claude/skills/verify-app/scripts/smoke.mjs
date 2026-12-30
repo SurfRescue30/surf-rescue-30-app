@@ -459,6 +459,17 @@ await check('weather: the forecast point is out at sea, and both requests ask fo
   }
 });
 
+await check('weather: waves show the highest of three forecasts, or the main one alone', async () => {
+  const r = await page.evaluate(() => {
+    const sea = { hourly: { time: ['a', 'b', 'c'], wave_height: [2, 3, 1], wave_direction: [10, 10, 10], wave_period: [5, 5, 5] } };
+    const extra = { hourly: { time: ['b', 'a'], wave_height_ncep_gfswave025: [2.5, 2.4], wave_direction_ncep_gfswave025: [20, 20], wave_period_ncep_gfswave025: [8, 8],
+      wave_height_gwam: [null, 2.2], wave_direction_gwam: [30, 30], wave_period_gwam: [9, 9] } };
+    return { all: Waves.highest(sea, extra).hourly, alone: Waves.highest(sea, null) === sea, untouched: sea.hourly.wave_height.join() };
+  });
+  assert(r.all.wave_height.join() === '2.4,3,1' && r.all.wave_period.join() === '8,5,5' && r.all.wave_direction.join() === '20,10,10', JSON.stringify(r.all));
+  assert(r.alone && r.untouched === '2,3,1', 'main forecast changed or not returned alone');
+});
+
 await check('weather: a weather.json without wave heights falls back to asking directly', async () => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
   await c.addInitScript(fakeSpeech);

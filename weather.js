@@ -193,14 +193,16 @@
   // ── Open-Meteo model forecast ─────────────────────────────────────
   async function loadModel() {
     const common = `latitude=${point.lat}&longitude=${point.lon}&timezone=Australia%2FSydney&forecast_days=5&cell_selection=sea`;
-    const [wx, sea] = await Promise.all([
+    const [wx, sea, extra] = await Promise.all([
       fetchHedged(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
         '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +
         '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m'),
       fetchHedged(`https://marine-api.open-meteo.com/v1/marine?${common}` +
-        '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')
+        '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature'),
+      // Two more wave forecasts; without them the main one still shows
+      fetchHedged(`https://marine-api.open-meteo.com/v1/marine?${common}${Waves.EXTRA_QUERY}`, { max: 1, ms: 6000 }).catch(() => null)
     ]);
-    return { wx, sea };
+    return { wx, sea: Waves.highest(sea, extra) };
   }
 
   // Night sky for clear to partly cloudy hours: the moon if it's up, else a dark starry sky
