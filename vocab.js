@@ -19,7 +19,12 @@ const MARINE_TERMS = [
   [/\ba ?i ?s target\b/gi, 'AIS target'],
   [/\bv ?h ?f\b/gi, 'VHF'],
   [/\bu ?h ?f\b/gi, 'UHF'],
-  [/\bi ?r ?b\b/gi, 'IRB'],
+  // Inflatable rubber boat. Letter by letter, spelled out as words, or one
+  // letter out ("the IRV", "an ARB"), which only counts after the/an/our etc.
+  [/\b(?:i|eye)[. ]*(?:r|are|our)[. ]*(?:b|be|bee)(?:('?)s|ees)?\b/gi, (m, q) =>
+    'IRB' + (/s$/i.test(m) ? `${q || ''}s` : '')],
+  [/\bIRB\.(?= [a-z])/g, 'IRB'],   // the last dot of "I.R.B.", not a full stop
+  [/\b(the|an|our|their|club|surf club) (?:IRV|IRP|IRD|IOB|ARB|URB|I or B|irby|herby)\b/gi, '$1 IRB'],
   [/\br ?w ?c\b/gi, 'RWC'],
   [/\bj ?r ?c ?c\b/gi, 'JRCC'],
   [/\b(pol ?air|pole air|pull air)\b/gi, 'PolAir'],
@@ -210,7 +215,7 @@ function correctTranscript(raw) {
 function recognitionPhrases() {
   const names = new Set();
   PLACES.forEach(p => { names.add(p.name.replace(' Manly', '')); p.aliases.forEach(a => names.add(a)); });
-  ['MAYDAY', 'PAN-PAN', 'Sécurité', '13SURF', 'EPIRB', 'PLB', 'AIS', 'VHF', 'UHF', 'IRB', 'jet ski',
+  ['MAYDAY', 'PAN-PAN', 'Sécurité', '13SURF', 'EPIRB', 'PLB', 'AIS', 'VHF', 'UHF', 'IRB', 'IRBs', 'IRB crew', 'inflatable rubber boat', 'jet ski',
    'PolAir', 'Water Police', 'Marine Rescue', 'Westpac Rescue Helicopter', 'nautical miles', 'knots',
    'starboard', 'port side', 'rip current', 'bluebottles', 'rock fishers', 'swimmer', 'kayaker',
    'snorkeller', 'diver', 'person in water', 'Surf Rescue 30'].forEach(t => names.add(t));

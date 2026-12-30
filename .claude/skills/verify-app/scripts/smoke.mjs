@@ -192,6 +192,20 @@ await check('records an entry with formatting and local-word corrections', async
   assert(texts.at(-1) === 'Two swimmers near Bare Island at 14:30 hrs.', `got ${JSON.stringify(texts.at(-1))}`);
 });
 
+await check('IRB is understood however the phone spells it', async () => {
+  const wrong = await page.evaluate(() => [
+    ['the irb launched', 'the IRB launched'], ['I.R.B. on the beach', 'IRB on the beach'],
+    ['the i are b launched', 'the IRB launched'], ['eye are bee', 'IRB'], ['two IR bees', 'two IRBs'],
+    ['the irbs were out', 'the IRBs were out'], ["the IRB's crew", "the IRB's crew"],
+    ['the IRV launched', 'the IRB launched'], ['the I or B came out', 'the IRB came out'],
+    ['passed the IRB. Then left', 'passed the IRB. Then left'],
+    // Ordinary words stay as they are
+    ['I are being towed', 'I are being towed'], ['I are beside the boat', 'I are beside the boat'],
+    ['if our boat', 'if our boat'], ['the herb', 'the herb']
+  ].filter(([said, want]) => correctTranscript(said) !== want).map(([said]) => `${said} -> ${correctTranscript(said)}`));
+  assert(!wrong.length, wrong.join('; '));
+});
+
 await check('voice entries get a GPS position and nearest landmark', async () => {
   await page.waitForFunction(() => document.querySelector('.log-entry:last-child .pos'), null, { timeout: 5000 });
   const pos = await page.textContent('.log-entry:last-child .pos');
