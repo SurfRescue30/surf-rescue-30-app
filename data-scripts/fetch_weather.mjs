@@ -161,7 +161,7 @@ async function getJsonRetry(url, tries = 5) {
 }
 async function getModel() {
   if (!Number.isFinite(POINT.lat) || !Number.isFinite(POINT.lon)) throw new Error('forecastPoint not found in config.js');
-  const common = `latitude=${POINT.lat}&longitude=${POINT.lon}&timezone=Australia%2FSydney&forecast_days=5`;
+  const common = `latitude=${POINT.lat}&longitude=${POINT.lon}&timezone=Australia%2FSydney&forecast_days=5&cell_selection=sea`;
   const [wx, sea] = await Promise.all([
     getJsonRetry(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
       '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +

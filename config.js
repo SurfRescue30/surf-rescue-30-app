@@ -18,6 +18,8 @@ const APP_CONFIG = {
   //   BOM's strong wind warning starts (WA says over 20 is unsafe)
   // A BOM strong wind warning day is at least yellow; a gale warning day is red.
   seaLimits: { risky: { waves: 2.5, wind: 18 }, dangerous: { waves: 3.5, wind: 26 } },
-  // Forecast point just offshore of Malabar, inside the patrol area
-  forecastPoint: { lat: -33.97, lon: 151.27, name: 'off Malabar' }
+  // Forecast point offshore of Malabar, about the 2 NM limit. Keep it here: 151.27
+  // was inshore, so the wind came from a grid cell on land near Mascot (half the
+  // wind at sea) and the waves from a sheltered cell against the shore.
+  forecastPoint: { lat: -33.97, lon: 151.30, name: 'off Malabar' }
 };

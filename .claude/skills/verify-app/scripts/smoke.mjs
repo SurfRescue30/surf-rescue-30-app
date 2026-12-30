@@ -450,6 +450,15 @@ await check('weather: forecast comes from weather.json, with no call to Open-Met
   await ctx6.close();
 });
 
+await check('weather: the forecast point is out at sea, and both requests ask for a sea cell', async () => {
+  const d = await page.evaluate(() => window.boundary.distanceToLand(APP_CONFIG.forecastPoint.lat, APP_CONFIG.forecastPoint.lon));
+  const metres = typeof d === 'number' ? d : d.metres ?? d.d ?? d.dist;
+  assert(metres > 2500 && metres < 4500, `forecast point is ${JSON.stringify(d)} from land`);
+  for (const f of ['weather.js', 'data-scripts/fetch_weather.mjs']) {
+    assert(/cell_selection=sea/.test(await readFile(join(ROOT, f), 'utf8')), `${f} may use a land cell`);
+  }
+});
+
 await check('weather: a weather.json without wave heights falls back to asking directly', async () => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
   await c.addInitScript(fakeSpeech);
