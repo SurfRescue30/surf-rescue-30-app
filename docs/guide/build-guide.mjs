@@ -60,6 +60,11 @@ const marine = {
 };
 const feed = {
   updated: new Date().toISOString(), errors: [],
+  measured: {
+    wind: [{ name: 'Little Bay', kn: 13, gust: 18, dir: 'NNE' }, { name: 'Kurnell', kn: 15, gust: 21, dir: 'NNE' }].map(r => ({ ...r, at: new Date(Date.now() - 12 * 60000).toISOString() })),
+    buoys: [{ name: 'Sydney buoy', offshore: true, hs: 1.6, period: 8, dir: 160, at: new Date(Date.now() - 130 * 60000).toISOString() },
+            { name: 'Collaroy buoy', offshore: false, hs: 1.1, period: 8, dir: 120, at: new Date(Date.now() - 40 * 60000).toISOString() }]
+  },
   bom: { issued: 'Sat 10:00', areas: [
     { name: 'Sydney Coast: Broken Bay to Port Hacking', synoptic: '', periods: [
       { label: 'Saturday 31 Oct', warning: 'Strong Wind Warning for Saturday for Sydney Coast', winds: 'Northerly 20 to 25 knots, reaching up to 30 knots offshore in the evening.', seas: '1.5 to 2 metres.', swell1: 'Southerly 1 to 1.5 metres.', swell2: '', weather: 'Partly cloudy. 70% chance of showers.', caution: 'Surf conditions may be more powerful than they appear.' },

@@ -35,7 +35,7 @@ Mobile-first voice log and toolkit for the Surf Rescue 30 offshore rescue boat (
 | `tools.js` | Speed/distance/time calculator, fuel range (rule of thirds) |
 | `config.js` | `dataUrl` (raw URL of `weather.json`), forecast point (must stay offshore, with `cell_selection=sea`: at 151.27 the wind came from a land cell and read half the real strength) |
 | `sw.js` / `manifest.webmanifest` / `icons/` | App shell cache (cache-first, so it opens instantly on one bar; a new version installs in the background and is used from the next open), Home Screen install |
-| `.github/workflows/weather-data.yml` + `data-scripts/fetch_weather.mjs` | Every 30 min: BOM coastal/local waters forecasts and current NSW warning products via BOM's anonymous FTP, WillyWeather via API (repo secret `WW_API_KEY`), published to the `weather-data` branch |
+| `.github/workflows/weather-data.yml` + `data-scripts/fetch_weather.mjs` | Meant to be every 30 min (see Known gaps): measured wind (BOM IDN60920: Little Bay, Kurnell) and wave buoys (AODN: Sydney, Collaroy), BOM coastal/local waters forecasts and current NSW warning products via BOM's anonymous FTP, WillyWeather via API (repo secret `WW_API_KEY`), published to the `weather-data` branch |
 | `data-scripts/` | Regenerate `places.js` and `coast.js` from OpenStreetMap; build `weather.json` |
 
 Storage keys: `surfPatrolLogs`, `surfPatrolShift`, `surfPatrolCrewNames`, `surfPatrolDraft`, `surfPatrolTab`, `surfPatrolBoundaryAlarm`, `surfPatrolFuel`, `surfPatrolUnits`, `surfPatrolRoute`, `surfPatrolWx` / `surfPatrolFeed` (weather caches).
@@ -53,6 +53,7 @@ Push to talk: one tap starts one recognition session, the next tap stops and sav
 - The boundary alarm only runs while the app is open on screen (web apps get no background GPS). Notifications on iPhone/iPad need the app added to the Home Screen.
 - Boundary data covers South Head → Cape Baily only; Botany Bay interior is excluded (all within 2 NM).
 - BOM's website refuses automated requests; only use the FTP service for BOM files. Don't spoof a browser user agent.
+- GitHub starts the "every 30 min" weather job only about every 7 hours (median of 100 runs, Dec 2026; longest gap 26 h), so BOM warnings and measured readings can be hours old. The app says so after 2 h. A branch push runs the job as a rehearsal; only `main` publishes.
 - WillyWeather field names in `fetch_weather.mjs` need checking against the first live response once `WW_API_KEY` is set.
 
 ## Stakeholder app guide

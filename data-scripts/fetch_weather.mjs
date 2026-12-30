@@ -110,6 +110,40 @@ async function getWarnings() {
   return items;
 }
 
+// ── Measurements: BOM wind stations and the Sydney wave buoy ───────
+// IDN60920.xml is BOM's NSW observations file (anonymous FTP, knots included).
+const STATIONS = [{ id: '066051', name: 'Little Bay' }, { id: '066043', name: 'Kurnell' }];
+function getWind() {
+  const xml = readFileSync(join(bomDir, 'IDN60920.xml'), 'utf8');
+  return STATIONS.flatMap(({ id, name }) => {
+    const st = xml.match(new RegExp(`<station [^>]*bom-id="${id}"[\\s\\S]*?</station>`))?.[0];
+    if (!st) return [];
+    const at = st.match(/<period [^>]*time-utc="([^"]+)"/)?.[1];
+    const val = type => st.match(new RegExp(`<element [^>]*type="${type}"[^>]*>([^<]+)<`))?.[1];
+    const kn = val('wind_spd'), gust = val('wind_gust_spd');
+    if (!at || kn === undefined || !Number.isFinite(+kn)) return [];
+    return [{ name, at: new Date(at).toISOString(), kn: +kn, gust: Number.isFinite(+gust) ? +gust : null, dir: val('wind_dir') || '' }];
+  });
+}
+// Wave buoys through the Australian Ocean Data Network, CC BY 4.0. Sydney (Manly
+// Hydraulics Laboratory) is offshore but a few hours late with gaps; Collaroy
+// Narrabeen (IMOS) is prompt but close inshore, so it can read low.
+const BUOYS = [{ site: 'Sydney', name: 'Sydney buoy', offshore: true }, { site: 'Collaroy Narrabeen', name: 'Collaroy buoy', offshore: false }];
+async function getBuoys() {
+  const since = new Date(Date.now() - 24 * 3600000).toISOString().slice(0, 19) + 'Z';
+  const q = new URLSearchParams({ service: 'WFS', version: '1.0.0', request: 'GetFeature', outputFormat: 'application/json',
+    typeName: 'aodn:aodn_wave_nrt_v2_timeseries_map', CQL_FILTER: `BBOX(geom,151.2,-34,151.6,-33.6) AND TIME AFTER ${since}` });
+  const data = await getJsonRetry(`https://geoserver-123.aodn.org.au/geoserver/ows?${q}`);
+  // Readings with a period over 20 s are sensor glitches (one jumped from 0.85 m to 1.79 m at 25.6 s)
+  const latest = ({ site, name, offshore }) => (data.features || []).map(f => f.properties)
+    .filter(p => (p.site_name || '').trim() === site && p.significant_wave_height > 0 && !(p.peak_wave_period > 20))
+    .map(p => ({ name, offshore,
+      at: new Date(/Z$/.test(p.TIME) ? p.TIME : p.TIME + 'Z').toISOString(), hs: +p.significant_wave_height,
+      period: +p.peak_wave_period || null, dir: Number.isFinite(p.peak_wave_direction) ? p.peak_wave_direction : null }))
+    .sort((a, b) => a.at < b.at ? 1 : -1)[0];
+  return BUOYS.map(latest).filter(Boolean);
+}
+
 // ── WillyWeather (only when a key is configured) ───────────────────
 async function getWw() {
   const key = process.env.WW_API_KEY;
@@ -194,7 +228,9 @@ const warnings = await settle('warnings', getWarnings);
 result.bom = bom ? { issued: bom.issued, areas: bom.areas } : null;
 result.warnings = [...(bom?.coastWarnings || []), ...(warnings || [])];
 result.ww = await settle('willyweather', getWw);
+result.measured = { wind: await settle('wind stations', getWind) || [], buoys: await settle('wave buoys', getBuoys) || [] };
 result.model = await settle('open-meteo', getModel) || await settle('open-meteo (previous)', previousModel);
 writeFileSync(join(out, 'weather.json'), JSON.stringify(result, null, 1));
+console.log(`measured ${JSON.stringify(result.measured)}`);
 console.log(`areas ${result.bom?.areas.length ?? 0}, warnings ${result.warnings.length}, ww ${result.ww ? 'yes' : 'no'}, model ${result.model ? result.model.at : 'no'}, errors ${result.errors.length}`);
 if (!result.bom && !warnings) process.exit(1);

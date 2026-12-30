@@ -357,7 +357,7 @@ await check('weather tab: warnings, now tiles, tide, sun and first/last light', 
   assert(tideLines.every(([, h]) => h < 20), 'a tide line wrapped');
   const tideTimes = tideLines.map(([t]) => t.match(/\d\d:\d\d/)[0]);
   const expected = await page.evaluate(() => {
-    const now = Date.now(), next = Tide.turns(now, now + 30 * 3600000);
+    const now = Date.now(), next = Tide.turns(now, now + 30 * 3600000).filter(e => e.at > now);
     const hi = next.find(e => e.type === 'high'), lo = next.find(e => e.type === 'low');
     return [hi, lo].filter(Boolean).sort((a, b) => a.at - b.at)
       .map(e => e.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney' }));
@@ -457,6 +457,40 @@ await check('weather: the forecast point is out at sea, and both requests ask fo
   for (const f of ['weather.js', 'data-scripts/fetch_weather.mjs']) {
     assert(/cell_selection=sea/.test(await readFile(join(ROOT, f), 'utf8')), `${f} may use a land cell`);
   }
+});
+
+await check('weather: measured readings show their age, grey out, drop off, and flag worse than forecast', async () => {
+  const ago = m => new Date(Date.now() - m * 60000).toISOString();
+  const show = async (measured, updated = ago(5), warnings = []) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
+    await c.addInitScript(fakeSpeech);
+    await c.addInitScript(() => localStorage.setItem('surfPatrolShift', JSON.stringify({ duty: 'Patrol', dutyOther: '', date: '2026-10-31', skipper: 'A', driver: 'B', crew: [], loggedOff: [] })));
+    await c.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
+    await c.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
+    await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, updated, warnings, measured } }));
+    const p = await c.newPage();
+    await p.goto(url);
+    await p.click('[data-tab="weather"]');
+    await p.waitForSelector('#wx-now .tile');
+    const out = await p.evaluate(() => ({ hidden: document.getElementById('measured-card').hidden, text: document.getElementById('measured-body').innerText,
+      old: document.querySelectorAll('#measured-body .is-old').length, tiles: document.querySelectorAll('#measured-body .tile').length,
+      summary: document.getElementById('warnings-summary').textContent, warn: document.getElementById('warnings-body').textContent }));
+    await c.close();
+    return out;
+  };
+  const w = (name, m, kn) => ({ name, at: ago(m), kn, gust: kn + 8, dir: 'S' });
+  const b = (name, m, hs, offshore) => ({ name, at: ago(m), hs, offshore, period: 8, dir: 180 });
+  const [fresh, old, gone, none] = await Promise.all([
+    show({ wind: [w('Little Bay', 20, 16), w('Kurnell', 20, 40)], buoys: [b('Sydney buoy', 50, 2.6, true), b('Collaroy buoy', 30, 9, false)] }),
+    show({ wind: [w('Kurnell', 100, 40)], buoys: [b('Sydney buoy', 200, 5, true)] }, ago(100)),
+    show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Sydney buoy', 400, 5, true)] }, ago(300)),
+    show(undefined)]);
+  assert(fresh.tiles === 4 && !fresh.old && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
+  assert(/Worse than forecast: Kurnell measured 40 kn.*Sydney buoy measured 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
+  assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
+  assert(gone.tiles === 0 && /No recent readings/.test(gone.text), JSON.stringify(gone));
+  assert(none.hidden, 'card shown with no measurements in the feed');
+  assert(/none current/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
 });
 
 await check('weather: waves show the highest of three forecasts, or the main one alone', async () => {

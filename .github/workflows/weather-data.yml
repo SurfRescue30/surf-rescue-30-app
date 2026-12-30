@@ -10,7 +10,6 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
-    branches: [main]   # a branch push would publish unreviewed data to the live app
     paths:
       - data-scripts/fetch_weather.mjs
       - waves.js
@@ -35,7 +34,7 @@ jobs:
       - name: Download BOM products (anonymous FTP)
         run: |
           mkdir -p bom
-          for f in IDN11001.xml IDN11013.xml; do
+          for f in IDN11001.xml IDN11013.xml IDN60920.xml; do   # last one: station observations
             curl -sS --retry 3 -m 60 -o "bom/$f" "ftp://ftp.bom.gov.au/anon/gen/fwo/$f" || echo "::warning::could not download $f"
           done
       - name: Download current NSW warnings (anonymous FTP)
@@ -53,6 +52,8 @@ jobs:
           WW_LOCATION_ID: ${{ vars.WW_LOCATION_ID }}
         run: node data-scripts/fetch_weather.mjs out bom
       - name: Publish to weather-data branch
+        # Only main publishes: on any other branch the run is a rehearsal
+        if: github.ref == 'refs/heads/main'
         run: |
           cd out
           git init -q -b weather-data
