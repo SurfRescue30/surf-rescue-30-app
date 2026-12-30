@@ -96,7 +96,7 @@ export const SCREENS = [
     components: [
       { selector: '#warnings-card', title: 'Warnings',
         what: 'Current BOM warnings for Sydney waters (Sydney Coast and Sydney Enclosed Waters): strong wind, gale, hazardous surf, and severe weather for Sydney.',
-        use: 'Collapsed to one line to save room; tap to see the list.',
+        use: 'Always one line, naming the most serious warning and how many more there are. Tap to see them all in full.',
         data: 'BOM via its public FTP service, fetched every 30 minutes by a GitHub job.',
         note: 'If there is no signal, the last saved copy is shown with its age.' },
       { selector: '#sea-card', title: 'Coastal Boating Forecast',

@@ -1188,7 +1188,18 @@ footer {
 .segmented input:focus-visible + span { outline: 3px solid #0055AA; outline-offset: -3px; }
 
 /* Warnings collapse to one line */
-#warnings-card.has-warnings { background-color: var(--white); border: 2px solid var(--red); }
+#warnings-card { padding: 0 0.9rem; }
+#warnings-card summary {
+  display: flex; align-items: center; gap: 0.4rem; min-height: 48px; margin: 0; padding: 0;
+  font-size: 0.9rem; font-weight: 700; white-space: nowrap;
+}
+#warnings-card summary::-webkit-details-marker { display: none; }
+#warnings-card summary::after { content: '›'; margin: 0 0.3rem 0 auto; font-size: 1.5rem; transform: rotate(90deg); }
+#warnings-card[open] summary::after { transform: rotate(-90deg); }
+.warnings-line { overflow: hidden; text-overflow: ellipsis; }
+.warnings-more { flex: none; font-weight: 400; }
+#warnings-body { padding-bottom: 0.8rem; }
+#warnings-card.has-warnings { background-color: var(--white); border: 1px solid var(--red); }
 #warnings-card.has-warnings summary { color: var(--red); }
 
 /* Warning list items are buttons that jump to the details */

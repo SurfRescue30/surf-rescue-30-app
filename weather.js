@@ -741,16 +741,21 @@
       .filter(w => SYDNEY.test(`${w.title} ${w.area}`) || (!/illawarra/i.test(w.title) && !w.area));
   }
 
+  // Only one warning fits on the line, so the most serious goes first
+  const severity = w => [/strong wind/i, /gale|severe/i, /storm force|storm warning/i, /hurricane|cyclone/i].reduce((n, re, i) => re.test(w.title) ? i + 1 : n, 0);
+  const shortWarning = t => t.replace(/ for Sydney (Coast|Enclosed Waters)$/i, '').replace(/ for (?=\w+day\b)/i, ', ')
+    .replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*day\b/g, '$1');
+
   let topWarning = '';   // the one named on the warnings line
   function renderWarnings(all, at) {
-    const list = sydneyWarnings(all);
+    const list = sydneyWarnings(all).sort((a, b) => severity(b) - severity(a));
     topWarning = list[0]?.title || '';
     // "None current" is only true if BOM was checked recently
     const stale = Date.now() - at > 2 * 3600000;
-    // Collapsed by default: the summary line carries the count and the first warning
-    warningsSummary.textContent = list.length
-      ? `⚠️ ${list.length} warning${list.length > 1 ? 's' : ''} — ${list[0].title.replace(/ for Sydney Coast$/i, '')}`
-      : stale ? `Warnings — none when checked ${ageLabel(at)}` : 'Warnings — none current';
+    // Collapsed by default, and always one line: the most serious warning, then how many more
+    warningsSummary.replaceChildren(el('span', 'warnings-line', list.length ? `⚠️ ${shortWarning(list[0].title)}`
+      : stale ? `No warnings when checked ${ageLabel(at)}` : 'No current warnings'));
+    if (list.length > 1) warningsSummary.append(el('span', 'warnings-more', ` +${list.length - 1} more`));
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
     if (!list.length) {

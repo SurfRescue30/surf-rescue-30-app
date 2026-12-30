@@ -338,7 +338,8 @@ await check('weather tab: warnings, now tiles, tide, sun and first/last light', 
   await page.waitForSelector('.tile', { timeout: 5000 });
   assert(await page.locator('.warning-item').count() === 2, 'warnings not listed');
   assert(!(await page.$eval('#warnings-card', d => d.open)), 'warnings should start collapsed');
-  assert((await page.textContent('#warnings-summary')).startsWith('⚠️ 2 warnings'), 'warning summary line');
+  assert((await page.textContent('#warnings-summary')).trim() === '⚠️ Strong Wind Warning, Sat +1 more', 'warning summary line: ' + await page.textContent('#warnings-summary'));
+  assert((await page.locator('#warnings-card').boundingBox()).height <= 52, 'warnings line should stay on one line');
   await page.click('#warnings-summary');
   assert(await page.isVisible('.warning-item'), 'warnings did not expand');
   assert(!(await page.textContent('#warnings-body')).includes('Illawarra'), 'Illawarra warning should be filtered out');
@@ -494,7 +495,7 @@ await check('weather: measured readings show their age, grey out, drop off, and 
   const order = await page.evaluate(() => ['warnings-card', 'sea-card', 'measured-card', 'wx-now'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
   assert(order, 'weather cards out of order');
   assert(none.hidden, 'card shown with no measurements in the feed');
-  assert(/none current/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
+  assert(/No current warnings/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
 });
 
 await check('weather: waves show the highest of three forecasts, or the main one alone', async () => {
