@@ -599,6 +599,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
     extra.forEach(c => c.remove());
     return fits;
   });
+  assert(!/Slide to change/.test(await page.textContent('#sea-card')), 'slider hint should be gone');
   assert(daysFit, 'all five days should fit without swiping');
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
