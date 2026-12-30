@@ -139,9 +139,7 @@ await check('first load shows the start screen, not the log', async () => {
   assert(await page.isVisible('#start-screen'), 'start screen hidden');
   assert(!(await page.isVisible('#dictate-btn')), 'log controls visible before crew entered');
   assert(await page.isChecked('input[name="duty"][value="Patrol"]'), 'Patrol not the default duty');
-  assert(await page.locator('.crew-extra').count() === 2, 'expected 2 crew rows (4 spots with skipper and driver)');
-  const ph = await page.$$eval('#start-screen input[type="text"]:not([hidden])', els => els.map(e => e.placeholder));
-  assert(ph[0] === 'Skipper' && ph[1] === 'Driver' && ph.slice(2).every(p => p === 'Crew (optional)'), `placeholders ${ph}`);
+  assert(!(await page.isVisible('#crew-group')), 'crew should not be asked for at the start');
   assert(await page.locator('#start-screen [required]').count() === 0, 'start screen still has required fields');
 });
 
@@ -157,7 +155,7 @@ await check('nothing is required: an empty start screen opens the log', async ()
   await page.click('#start-btn');
   assert(await page.isVisible('#dictate-btn'), 'empty start screen did not open the log');
   const summary = await page.textContent('#shift-summary');
-  assert(summary.includes('Patrol') && !summary.includes('S:') && !summary.includes('undefined'), `summary "${summary}"`);
+  assert(summary.includes('Patrol') && !summary.includes('S:') && !summary.includes('crew') && !summary.includes('undefined'), `summary "${summary}"`);
   await page.click('#shift-summary');
   assert(await page.isVisible('#start-screen'), 'crew bar did not reopen the start screen');
   assert(await page.locator('.crew-extra').count() === 2, 'crew rows missing when adding names later');
@@ -294,13 +292,6 @@ await check('tap an entry to edit it', async () => {
   assert(!(await page.isVisible('#edit-dialog')), 'dialog still open');
 });
 
-await check('mark button logs the current position', async () => {
-  const count = (await entryTexts()).length;
-  await page.click('#mark-btn');
-  await page.waitForFunction(c => document.querySelectorAll('.log-entry').length > c, count);
-  assert((await entryTexts()).includes('Position marked.'), 'no mark entry');
-});
-
 // ── Crew changes ───────────────────────────────────────────────────
 await check('logging off and adding crew records a crew change', async () => {
   await page.click('#shift-summary');
@@ -369,7 +360,7 @@ const shownQuick = p => p.$$eval('#quick-row button:not([hidden])', els => els.m
 await Promise.all([
 check('tasking: tap, speak, log entry, released, every entry tagged with the job', async () => {
   const p = await quickCtx(onPatrol);
-  assert((await shownQuick(p)).join() === 'Departed,Arrived,Mark,Tasking', `idle buttons ${await shownQuick(p)}`);
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Tasking', `idle buttons ${await shownQuick(p)}`);
   await p.click('[data-quick="departed"]');
   assert((await texts(p)).join() === 'Departed.', 'departed not logged');
   await p.click('#undo-btn');
@@ -398,7 +389,7 @@ check('tasking: tap, speak, log entry, released, every entry tagged with the job
   await p.click('#dictate-btn');
   await p.waitForFunction(() => !window.__speech.active);
   await p.click('[data-quick="released"]');
-  assert((await shownQuick(p)).join() === 'Departed,Arrived,Mark,Tasking', 'buttons did not go back after release');
+  assert((await shownQuick(p)).join() === 'Departed,Arrived,Tasking', 'buttons did not go back after release');
   assert(/^Tasking 1 Released after \d+ min\.$/.test((await texts(p)).at(-1)), (await texts(p)).at(-1));
   await p.click('[data-quick="arrived"]');
   const bars = await p.$$eval('.log-entry', els => els.map(e => e.classList.contains('in-task')));
@@ -419,8 +410,6 @@ check('tasking: tap, speak, log entry, released, every entry tagged with the job
   await p.waitForSelector('#start-screen:not([hidden])');
   assert((await p.textContent('#last-patrols')).includes('Send again'), 'last patrol not offered');
   assert(await p.evaluate(() => JSON.parse(localStorage.surfPatrolHistory)[0].logs.length) === 4, 'patrol not kept');
-  await p.click('#same-crew');
-  assert(await p.inputValue('#crew-skipper') === 'Ann' && await p.inputValue('#crew-driver') === 'Bo', 'same crew not filled');
   await p.click('#start-btn');
   assert(await p.isVisible('#empty-msg'), 'new patrol did not start clean');
   await p.context().close();
@@ -460,7 +449,8 @@ check('finish: cancelled share keeps the patrol open; only the last 5 are kept',
 }),
 
 check('crew chips fill skipper, driver, then crew, and tap off again', async () => {
-  const p = await quickCtx({ surfPatrolCrewNames: ['Ann', 'Bo', 'Cy', 'Di', 'Ed'] });
+  const p = await quickCtx({ surfPatrolCrewNames: ['Ann', 'Bo', 'Cy', 'Di', 'Ed'], surfPatrolShift: { ...onPatrol.surfPatrolShift, skipper: '', driver: '', crew: [] } });
+  await p.click('#shift-summary');
   for (const n of ['Bo', 'Ann', 'Cy', 'Di', 'Ed']) await p.click(`.chip:has-text("${n}")`);
   assert(await p.inputValue('#crew-skipper') === 'Bo' && await p.inputValue('#crew-driver') === 'Ann' && (await p.$$eval('.crew-extra', els => els.map(e => e.value).filter(Boolean))).join() === 'Cy,Di,Ed', 'chips filled the wrong spots');
   await p.click('.chip:has-text("Cy")');

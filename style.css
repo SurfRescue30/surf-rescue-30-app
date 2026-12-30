@@ -1589,8 +1589,8 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
   width: 100%;
   max-width: 640px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.4rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
 }
 #quick-row button {
   min-width: 0;
@@ -1613,7 +1613,6 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
   touch-action: manipulation;
 }
 #quick-row button:active { background-color: var(--soft); }
-#quick-row #mark-btn { border-color: var(--field); }
 .quick-emoji { font-size: 1.3rem; line-height: 1.1; }
 #quick-row [data-quick="tasking"] { border-color: var(--red); color: var(--red); }
 /* While tasked: Log entry (green, like the microphone) and Released */

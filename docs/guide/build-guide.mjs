@@ -138,7 +138,6 @@ await page.evaluate(s => {
 }, seed);
 await page.reload();
 await page.waitForTimeout(300);
-await page.click('.chip >> nth=0');
 shots.start = await shoot(byId('start'));
 
 // Seed an in-progress patrol and reload into the log

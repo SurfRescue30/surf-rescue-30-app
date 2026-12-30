@@ -3,7 +3,6 @@
 // ── Element references ──────────────────────────────────────────────
 const dictateBtn    = document.getElementById('dictate-btn');
 const entryBtn      = document.getElementById('entry-btn');
-const markBtn       = document.getElementById('mark-btn');
 const statusMsg     = document.getElementById('status-msg');
 const logEntries    = document.getElementById('log-entries');
 const finishBtn     = document.getElementById('finish-btn');
@@ -17,7 +16,6 @@ const taskRoute     = document.getElementById('task-route');
 const micLabel      = document.getElementById('mic-label');
 const crewPick      = document.getElementById('crew-pick');
 const crewChips     = document.getElementById('crew-chips');
-const sameCrewBtn   = document.getElementById('same-crew');
 const lastPatrols   = document.getElementById('last-patrols');
 const currentTime   = document.getElementById('current-time');
 const liveBox       = document.getElementById('live-box');
@@ -508,20 +506,9 @@ function renderCrewChips() {
     });
     return chip;
   }));
-  const last = loadHistory()[0]?.shift;
-  sameCrewBtn.hidden = Boolean(shift) || !last || !roster(last).length || roster(last).every(r => crewRole(r.name) === r.role);
-  crewPick.hidden = !names.length && sameCrewBtn.hidden;
+  crewPick.hidden = !names.length;
 }
 
-sameCrewBtn.addEventListener('click', () => {
-  const last = loadHistory()[0].shift;
-  skipperInput.value = last.skipper;
-  driverInput.value = last.driver;
-  crewExtras.replaceChildren();
-  last.crew.forEach(name => addCrewRow(name));
-  topUpCrewRows();
-  renderCrewChips();
-});
 
 function selectedDuty() {
   return startScreen.querySelector('input[name="duty"]:checked').value;
@@ -559,6 +546,7 @@ function fillStartForm(s) {
 function showStartScreen() {
   fillCrewNameList();
   fillStartForm(shift);
+  document.getElementById('crew-group').hidden = !shift;
   renderCrewChips();
   renderLastPatrols();
   startBtn.textContent = shift ? 'Save & Return to Log' : 'Start Patrol';
@@ -581,14 +569,14 @@ function renderShiftSummary() {
     shift.skipper && `S: ${shift.skipper}`,
     shift.driver && `D: ${shift.driver}`,
     shift.crew.length && `C: ${shift.crew.join(', ')}`
-  ].filter(Boolean).join(' · ') || 'Add crew';
+  ].filter(Boolean).join(' · ');
   const since = patrolStart(shift, logs);
   // The header shows today, so only a patrol with another date names it
   const day = shift.date === localDateValue() ? '' : ' · ' + dayLabel(shift.date);
   const strong = document.createElement('strong');
-  strong.textContent = `${dutyLabel(shift)}${since ? ` since ${shortTime(since)}` : ''}${day}`;
+  strong.textContent = `${dutyLabel(shift)}${since ? ` since ${shortTime(since)}` : ''}${day} ✎`;
   const names = document.createElement('span');
-  names.textContent = `${crew} ✎`;
+  names.textContent = crew;
   shiftSummary.replaceChildren(strong, names);
 }
 
@@ -653,7 +641,8 @@ startScreen.addEventListener('submit', (e) => {
 
   if (shift) {
     const change = crewChangeText(shift, next);
-    if (change.text) {
+    // Names put in for the first time are not a change of crew
+    if (change.text && roster(shift).length) {
       const at = new Date();
       change.off.forEach(r => next.loggedOff.push({ name: r.name, role: r.role, at: at.toISOString() }));
       addLogEntry(change.text, { timestamp: at, raw: true });
@@ -943,22 +932,6 @@ dictateBtn.addEventListener('click', () => {
   }
 });
 
-// ── Mark position ───────────────────────────────────────────────────
-markBtn.addEventListener('click', async () => {
-  const at = new Date();
-  undoBtn.hidden = true;
-  statusMsg.textContent = '📍 Getting GPS fix…';
-  markBtn.disabled = true;
-  const pos = await getPosition(20000);
-  markBtn.disabled = false;
-  if (!pos) {
-    statusMsg.textContent = '⚠️ GPS unavailable — allow location access for this site.';
-    return;
-  }
-  addLogEntry('Position marked.', { timestamp: at, pos, raw: true });
-  statusMsg.textContent = `📍 Marked (±${pos.acc} m).`;
-});
-
 // ── Quick log buttons and taskings ──────────────────────────────────
 // One tap saves the time straight away; the position is added when the GPS
 // answers. Tasking (SurfCom gives the boat a job) also starts the microphone
@@ -1077,7 +1050,6 @@ function renderPatrol() {
   const show = { departed: !task, arrived: !task, tasking: !task, released: Boolean(task) };
   quickRow.querySelectorAll('[data-quick]').forEach(b => { b.hidden = !show[b.dataset.quick]; });
   entryBtn.hidden = !task;
-  markBtn.hidden = Boolean(task);
   quickRow.classList.toggle('tasked', Boolean(task));
   quickRow.hidden = isListening;
   taskPanel.hidden = !task || isListening;
@@ -1179,7 +1151,7 @@ function buildReportContent(shift, logs) {
   const today = new Date();
   const date  = shift ? parseDateValue(shift.date) : today;
 
-  const crewLines = shift
+  const crewLines = shift && (roster(shift).length || shift.loggedOff.length)
     ? [
         'Crew on board:',
         ...roster(shift).map(r => `  ${r.role}  ${r.name}`),
