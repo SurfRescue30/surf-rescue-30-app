@@ -1612,3 +1612,9 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 #sea-card .bom-period { padding: 0; margin-bottom: 0.7rem; }
 .sea-foot { padding-top: 0.7rem; border-top: 1px solid var(--line); font-size: 0.85rem; color: #4A5B70; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Measured readings: old ones are greyed and dashed */
+.tile.is-old { border-style: dashed; background: var(--soft); }
+.tile.is-old .tile-big { color: var(--grey); }
+.measured-over, .warnings-stale { font-weight: 700; color: #8A1500; }
+#measured-body .tiles { margin-bottom: 0.6rem; }

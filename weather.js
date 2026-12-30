@@ -303,6 +303,7 @@
 
     renderStrip(h, m, start, tide);
     renderSea();
+    renderMeasured();
   }
 
   // ── Coastal boating forecast ──────────────────────────────────────
@@ -750,15 +751,19 @@
 
   function renderWarnings(all, at) {
     const list = sydneyWarnings(all);
+    // "None current" is only true if BOM was checked recently
+    const stale = Date.now() - at > 2 * 3600000;
     // Collapsed by default: the summary line carries the count and the first warning
     warningsSummary.textContent = list.length
       ? `⚠️ ${list.length} warning${list.length > 1 ? 's' : ''} — ${list[0].title}`
-      : 'Warnings — none current';
+      : stale ? `Warnings — none when checked ${ageLabel(at)}` : 'Warnings — none current';
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
     if (!list.length) {
-      warningsBody.append(el('p', 'all-clear', '✓ No current marine warnings for Sydney waters.'));
+      warningsBody.append(stale ? el('p', null, `No marine warnings for Sydney waters when last checked, ${ageLabel(at)}.`)
+        : el('p', 'all-clear', '✓ No current marine warnings for Sydney waters.'));
     }
+    if (stale) warningsBody.append(el('p', 'warnings-stale', '⚠️ This is old. Check BOM for newer warnings before heading out.'));
     list.forEach(w => {
       const item = el('div', 'warning-item');
       item.append(el('strong', null, '⚠️ ' + w.title));
@@ -801,6 +806,49 @@
     });
   }
 
+  // ── Measured wind and waves (BOM stations, Sydney buoy) ───────────
+  // Real readings, each with its age. Old ones are greyed, then dropped: an
+  // hours-old wind shown as current is worse than none. The buoy reports late.
+  const AGE = { wind: { old: 90, drop: 180 }, buoy: { old: 180, drop: 360 } };   // minutes
+  const ABOVE = { wind: 5, waves: 0.5 };   // how far over the forecast is worth saying
+  function renderMeasured() {
+    const m = feed?.data.measured, card = $('measured-card'), body = $('measured-body');
+    card.hidden = !m;
+    if (!m) return;
+    const mins = r => (Date.now() - Date.parse(r.at)) / 60000;
+    const wnd = (m.wind || []).filter(r => mins(r) < AGE.wind.drop);
+    const buoys = (m.buoys || []).filter(r => mins(r) < AGE.buoy.drop);
+    const when = r => `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`;
+    const cls = (r, a) => mins(r) >= a.old ? 'is-old' : '';
+    const tiles = wnd.map(r => tile(r.name, `${fmt(wind(r.kn))} ${windLabel()} ${r.dir}`,
+      [r.gust == null ? '' : `gusts ${fmt(wind(r.gust))} ${windLabel()}`, when(r)].filter(Boolean), cls(r, AGE.wind)));
+    buoys.forEach(buoy => tiles.push(tile(`${buoy.name}, ${buoy.offshore ? 'offshore' : 'inshore'}`, `${fmt(buoy.hs, 1)} m ${buoy.dir == null ? '' : compass(buoy.dir)}`,
+      [buoy.period ? `${fmt(buoy.period)} s period` : '', when(buoy)].filter(Boolean), cls(buoy, AGE.buoy))));
+    body.replaceChildren();
+    if (!tiles.length) {
+      body.append(el('p', 'muted', 'No recent readings. Check BOM directly.'));
+      return;
+    }
+    const grid = el('div', 'tiles');
+    grid.append(...tiles);
+
+    // Say so when it's worse out there than forecast for that same hour
+    const over = [], fresh = wnd.filter(r => mins(r) < AGE.wind.old).sort((a, b) => b.kn - a.kn)[0];
+    const hourOf = r => sydneyKey(new Date(r.at)).slice(0, 13);
+    if (model && fresh) {
+      const h = model.data.wx.hourly, f = h.wind_speed_10m[h.time.findIndex(t => t.slice(0, 13) === hourOf(fresh))];
+      if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name} measured ${fmt(wind(fresh.kn))} ${windLabel()}, forecast was ${fmt(wind(f))}`);
+    }
+    const buoy = buoys.find(b => b.offshore && mins(b) < AGE.buoy.old);
+    if (model && buoy) {
+      const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
+      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy measured ${fmt(buoy.hs, 1)} m waves, forecast was ${fmt(f, 1)} m`);
+    }
+    if (over.length) body.append(el('p', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}.`));
+    body.append(grid, el('p', 'muted small', 'Wind stations are on land, so expect more offshore. Both buoys are about 13 NM north; the inshore one can read low in a southerly.'),
+      el('p', 'muted small', 'Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.'));
+  }
+
   function renderWw(ww) {
     const o = ww?.observed;
     wwCard.hidden = !o;
@@ -818,6 +866,7 @@
     renderWarnings(data.warnings || [], updated);
     renderBom(data.bom);
     renderWw(data.ww);
+    renderMeasured();
     if (model) renderModel(model.data, model.at); // tide may now come from WillyWeather
   }
 
