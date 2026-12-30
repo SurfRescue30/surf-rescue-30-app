@@ -1618,3 +1618,4 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .tile.is-old .tile-big { color: var(--grey); }
 .measured-over, .warnings-stale { font-weight: 700; color: #8A1500; }
 #measured-body .tiles { margin-bottom: 0.6rem; }
+.measured-over { margin-bottom: 0.7rem; }

@@ -837,7 +837,7 @@
     const hourOf = r => sydneyKey(new Date(r.at)).slice(0, 13);
     if (model && fresh) {
       const h = model.data.wx.hourly, f = h.wind_speed_10m[h.time.findIndex(t => t.slice(0, 13) === hourOf(fresh))];
-      if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name} measured ${fmt(wind(fresh.kn))} ${windLabel()}, forecast was ${fmt(wind(f))}`);
+      if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name} measured ${fmt(wind(fresh.kn))} ${windLabel()}, forecast was ${fmt(wind(f))} ${windLabel()}`);
     }
     const buoy = buoys.find(b => b.offshore && mins(b) < AGE.buoy.old);
     if (model && buoy) {

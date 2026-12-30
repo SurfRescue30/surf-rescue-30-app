@@ -357,7 +357,7 @@ await check('weather tab: warnings, now tiles, tide, sun and first/last light', 
   assert(tideLines.every(([, h]) => h < 20), 'a tide line wrapped');
   const tideTimes = tideLines.map(([t]) => t.match(/\d\d:\d\d/)[0]);
   const expected = await page.evaluate(() => {
-    const now = Date.now(), next = Tide.turns(now, now + 30 * 3600000);
+    const now = Date.now(), next = Tide.turns(now, now + 30 * 3600000).filter(e => e.at > now);
     const hi = next.find(e => e.type === 'high'), lo = next.find(e => e.type === 'low');
     return [hi, lo].filter(Boolean).sort((a, b) => a.at - b.at)
       .map(e => e.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney' }));
