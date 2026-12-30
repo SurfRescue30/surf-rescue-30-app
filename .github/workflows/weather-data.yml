@@ -10,7 +10,6 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
-    branches: [main]   # a branch push would publish unreviewed data to the live app
     paths:
       - data-scripts/fetch_weather.mjs
       - waves.js
@@ -35,7 +34,7 @@ jobs:
       - name: Download BOM products (anonymous FTP)
         run: |
           mkdir -p bom
-          for f in IDN11001.xml IDN11013.xml; do
+          for f in IDN11001.xml IDN11013.xml IDN60920.xml; do   # last one: station observations
             curl -sS --retry 3 -m 60 -o "bom/$f" "ftp://ftp.bom.gov.au/anon/gen/fwo/$f" || echo "::warning::could not download $f"
           done
       - name: Download current NSW warnings (anonymous FTP)
@@ -52,7 +51,25 @@ jobs:
           WW_API_KEY: ${{ secrets.WW_API_KEY }}
           WW_LOCATION_ID: ${{ vars.WW_LOCATION_ID }}
         run: node data-scripts/fetch_weather.mjs out bom
+      - name: Probe stations near Malabar
+        run: |
+          ls -l bom
+          python3 - <<'PY'
+          import re,math
+          s=open('bom/IDN60920.xml',encoding='utf-8',errors='replace').read()
+          print(s[:700])
+          L=[]
+          for t in re.findall(r'<station .*?</station>',s,re.S):
+              a=dict(re.findall(r'([\w-]+)="([^"]*)"',t[:t.index('>')]))
+              d=math.hypot((float(a['lat'])+33.97)*60,(float(a['lon'])-151.27)*49.8)
+              if d<20: L.append((d,a,t))
+          for d,a,t in sorted(L,key=lambda x:x[0]):
+              print(round(d,1),'NM',a.get('stn-name'),a.get('description'),a.get('bom-id'),a.get('lat'),a.get('lon'),re.findall(r'time-(?:utc|local)="([^"]*)"',t),re.findall(r'type="((?:wind|gust)[^"]*)"[^>]*>([^<]*)',t))
+          print(sorted(L,key=lambda x:x[0])[0][2])
+          PY
       - name: Publish to weather-data branch
+        # Only main publishes: on any other branch the run is a rehearsal
+        if: github.ref == 'refs/heads/main'
         run: |
           cd out
           git init -q -b weather-data
