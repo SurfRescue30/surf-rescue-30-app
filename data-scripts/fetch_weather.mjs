@@ -7,6 +7,7 @@
 // Env: WW_API_KEY (optional), WW_LOCATION_ID (optional)
 import { writeFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import Waves from '../waves.js';
 
 const BOM_PRODUCTS = [
   { file: 'IDN11001.xml', areas: ['NSW_MW004'] },              // Sydney Coast: Broken Bay to Port Hacking
@@ -162,14 +163,16 @@ async function getJsonRetry(url, tries = 5) {
 async function getModel() {
   if (!Number.isFinite(POINT.lat) || !Number.isFinite(POINT.lon)) throw new Error('forecastPoint not found in config.js');
   const common = `latitude=${POINT.lat}&longitude=${POINT.lon}&timezone=Australia%2FSydney&forecast_days=5&cell_selection=sea`;
-  const [wx, sea] = await Promise.all([
+  const [wx, sea, extra] = await Promise.all([
     getJsonRetry(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=kn` +
       '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code,is_day,uv_index' +
       '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m'),
     getJsonRetry(`https://marine-api.open-meteo.com/v1/marine?${common}` +
-      '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature')
+      '&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature'),
+    getJsonRetry(`https://marine-api.open-meteo.com/v1/marine?${common}${Waves.EXTRA_QUERY}`)
+      .catch(e => { console.log(`extra wave forecasts: ${e.message}`); return null; })
   ]);
-  return { at: new Date().toISOString(), wx, sea };
+  return { at: new Date().toISOString(), wx, sea: Waves.highest(sea, extra) };
 }
 // If Open-Meteo is down for this run, keep the forecast already published
 async function previousModel() {

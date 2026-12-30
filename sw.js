@@ -7,9 +7,9 @@
    the next open uses it. Weather data is not cached here (weather.js keeps
    its own last-good copy).
 */
-const CACHE = 'sr30-shell-v26';
+const CACHE = 'sr30-shell-v27';
 const SHELL = [
-  './', 'index.html', 'style.css', 'config.js', 'places.js', 'vocab.js', 'geo.js', 'tide-constants.js', 'tide.js', 'moon.js',
+  './', 'index.html', 'style.css', 'config.js', 'places.js', 'vocab.js', 'geo.js', 'tide-constants.js', 'tide.js', 'moon.js', 'waves.js',
   'coast.js', 'coast-outer.js', 'route-places.js', 'geofence.js', 'route.js', 'setup.js', 'script.js', 'weather.js', 'tools.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];

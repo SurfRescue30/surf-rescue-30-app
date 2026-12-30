@@ -10,8 +10,10 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
+    branches: [main]   # a branch push would publish unreviewed data to the live app
     paths:
       - data-scripts/fetch_weather.mjs
+      - waves.js
       - .github/workflows/weather-data.yml
 
 permissions:
