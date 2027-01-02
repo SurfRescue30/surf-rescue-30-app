@@ -96,7 +96,7 @@
     const litres = num(onboard) ?? 450;
     const lph = num(burn), kn = num(cruise);
     try { localStorage.setItem(FUEL_KEY, JSON.stringify({ burn: burn.value, cruise: cruise.value })); } catch { /* full */ }
-    if (!lph) { fuelResult.textContent = 'Enter the burn rate to calculate endurance.'; return; }
+    if (!lph) { fuelResult.textContent = 'Enter the burn rate.'; return; }
     if (litres > 450) { fuelResult.textContent = 'More than the 450 L tank — check the figure.'; return; }
     const hours = litres / lph;
     const outHours = hours / 3;

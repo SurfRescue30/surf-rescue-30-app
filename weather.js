@@ -425,10 +425,10 @@
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
     $('sea-why').hidden = !level;
     $('sea-why').textContent = !level ? ''
-      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
-    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. ` +
-      `Biggest 04:00 to 22:00: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
+    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m${period > 0 ? `, ${fmt(period)} seconds apart` : ''}. ` +
+      `Biggest: ${fmt(day.peak.hs, 1)} m at ${h.time[day.peak.i].slice(11, 16)}. Single waves up to ${fmt(max, 1)} m.`;
 
     const ms = sydneyMs(h.time[i]);
     // On the current hour the tide is for this minute, not the top of the hour
@@ -762,8 +762,8 @@
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
     if (!list.length) {
-      warningsBody.append(stale ? el('p', null, `No marine warnings for Sydney waters when last checked, ${ageLabel(at)}.`)
-        : el('p', 'all-clear', '✓ No current marine warnings for Sydney waters.'));
+      warningsBody.append(stale ? el('p', null, `None for Sydney waters when checked ${ageLabel(at)}.`)
+        : el('p', 'all-clear', '✓ None for Sydney waters.'));
     }
     if (stale) warningsBody.append(el('p', 'warnings-stale', '⚠️ This is old. Check BOM for newer warnings before heading out.'));
     list.forEach(w => {
@@ -967,7 +967,7 @@
     renderUpdated();
     // Say plainly when there was nothing newer: the source itself is half-hourly
     if (!feedOk) refreshMsg.textContent = offline() ? 'No signal. Showing the saved copy.' : "Couldn't get new data. Showing the saved copy.";
-    else if (!wxNote) refreshMsg.textContent = dataAt() > before || !Number.isFinite(before) ? 'New data loaded.' : 'Nothing newer yet. Comes about every 30 min.';
+    else if (!wxNote) refreshMsg.textContent = dataAt() > before || !Number.isFinite(before) ? 'New data loaded.' : 'Nothing newer yet.';
   });
   // Ages keep counting while the app stays open, and the open page checks for new data
   setInterval(() => {

@@ -773,7 +773,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const text = await page.textContent('#sea-text');
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
-  assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
+  assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/Sydney Coast, [\s\S]*Winds: [\s\S]*Seas: [\s\S]*Weather: [\s\S]*Issued /.test(await page.textContent('#sea-bom')) && (await page.isVisible('#sea-warning') || /Strong Wind Warning/i.test(await page.textContent('#warnings-summary'))), 'BOM for today missing');
   assert(!(await page.isVisible('#sea-warning')) || !(await page.textContent('#sea-warning')).includes((await page.textContent('#warnings-body strong')).replace('⚠️ ', '')), 'same warning shown twice');
@@ -812,7 +812,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
-  assert(/Biggest 04:00 to 22:00/.test(text), 'biggest waves of the day missing');
+  assert(/Biggest: /.test(text), 'biggest waves of the day missing');
   const pic = await page.textContent('#sea-scene');
   assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
   assert(!(await page.locator('.sea-view button').count()), 'the picture should have no buttons');
@@ -873,7 +873,7 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   assert(halves[0] === 'morning Dangerous rate-danger' && halves[1] === 'afternoon Manageable rate-ok', `day tile ${halves}`);
 
   // 3.5 m at 03:00 and 4 m at 23:00 are outside the boat's hours, so the day's summary leaves them out
-  assert(/Biggest 04:00 to 22:00: 0\.5 m around 07:00/.test(await p.textContent('#sea-text')), await p.textContent('#sea-text'));
+  assert(/Biggest: 0\.5 m at 07:00/.test(await p.textContent('#sea-text')), await p.textContent('#sea-text'));
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');
@@ -892,7 +892,7 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
     // A wave counts once it clears the mean by a margin, so chop isn't counted
     const band = (Math.max(...v) - Math.min(...v)) * 0.1; let waves = 0, high = false;
     v.forEach(y => { if (!high && y < mean - band) { high = true; waves++; } else if (high && y > mean + band) high = false; });
-    return { drawn: 600 / waves, forecast: +document.getElementById('sea-text').textContent.match(/about (\d+) seconds apart/)[1] };
+    return { drawn: 600 / waves, forecast: +document.getElementById('sea-text').textContent.match(/(\d+) seconds apart/)[1] };
   });
   assert(Math.abs(drawn - forecast) <= forecast * 0.15, `waves drawn every ${drawn.toFixed(1)} s, forecast ${forecast} s`);
   await c.close();
