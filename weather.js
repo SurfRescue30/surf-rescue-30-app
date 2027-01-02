@@ -832,7 +832,9 @@
     // Say so when it's worse out there than forecast for that same hour
     const over = [], fresh = wnd.filter(r => mins(r) < AGE.wind.old).sort((a, b) => b.kn - a.kn)[0];
     const hourOf = r => sydneyKey(new Date(r.at)).slice(0, 13);
-    if (model && fresh) {
+    // In light wind a miss changes nothing on the water, so wind counts only from
+    // the yellow limit up (Jan 2027: 13 of 18 alerts in 3 days were 15 kn or less)
+    if (model && fresh && fresh.kn >= APP_CONFIG.seaLimits.risky.wind) {
       const h = model.data.wx.hourly, f = h.wind_speed_10m[h.time.findIndex(t => t.slice(0, 13) === hourOf(fresh))];
       if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name}'s last reading was ${fmt(wind(fresh.kn))} ${windLabel()}, forecast ${fmt(wind(f))} ${windLabel()}`);
     }
