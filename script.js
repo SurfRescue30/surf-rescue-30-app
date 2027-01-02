@@ -43,7 +43,7 @@ const NAMES_KEY   = 'surfPatrolCrewNames';
 const DRAFT_KEY   = 'surfPatrolDraft';
 const HISTORY_KEY = 'surfPatrolHistory';
 const HISTORY_MAX = 5;
-const EMPTY_MSG   = '<p id="empty-msg">No entries yet. Tap a button below, or the microphone to talk.</p>';
+const EMPTY_MSG   = '<p id="empty-msg">No entries yet.</p>';
 
 // Storage can throw in private mode or when full; the in-memory log still works
 function storeSet(key, value) {
@@ -1086,7 +1086,7 @@ finishBtn.addEventListener('click', () => {
   warn.textContent = '🚨 A tasking is still open. Keep patrolling and tap Released first, so its end time is logged.';
   document.getElementById('finish-send').hidden = !logs.length;
   document.getElementById('finish-later').textContent = logs.length ? 'Sign off, send later' : 'Sign off';
-  finishMsg.textContent = `The last ${HISTORY_MAX} patrols stay on this phone.`;
+  finishMsg.textContent = `Last ${HISTORY_MAX} patrols stay on this phone.`;
   finishDialog.showModal();
 });
 

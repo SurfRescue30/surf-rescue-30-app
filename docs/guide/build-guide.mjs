@@ -62,7 +62,7 @@ const feed = {
   updated: new Date().toISOString(), errors: [],
   measured: {
     wind: [{ name: 'Little Bay', kn: 13, gust: 18, dir: 'NNE' }, { name: 'Kurnell', kn: 15, gust: 21, dir: 'NNE' }].map(r => ({ ...r, at: new Date(Date.now() - 12 * 60000).toISOString() })),
-    buoys: [{ name: 'Sydney buoy', offshore: true, hs: 1.6, period: 8, dir: 160, at: new Date(Date.now() - 130 * 60000).toISOString() }]
+    buoys: [{ name: 'Offshore Sydney buoy', offshore: true, hs: 1.6, period: 8, dir: 160, at: new Date(Date.now() - 130 * 60000).toISOString() }]
   },
   bom: { issued: 'Sat 10:00', areas: [
     { name: 'Sydney Coast: Broken Bay to Port Hacking', synoptic: '', periods: [

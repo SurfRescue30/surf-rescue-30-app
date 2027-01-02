@@ -305,6 +305,10 @@
   const seaDays = $('sea-days'), seaRange = $('sea-range'), seaScene = $('sea-scene');
   const seaPick = { day: null, hour: null }; // null = follow the clock
   let sea = null;                            // { days: [{ key, hours, peak }], today, unit }
+  // The day's summary covers the hours the boat might go out, 04:00 to 22:00 (crew
+  // request, Jan 2027): on an easing sea the biggest was always at midnight. The
+  // slider still has every hour.
+  const boatHours = hours => hours.filter(x => x.hour >= 4 && x.hour <= 22);
 
   // WMO sea state words, by significant wave height
   const SEA_WORDS = [[0.1, 'Calm'], [0.5, 'Smooth'], [1.25, 'Slight'], [2.5, 'Moderate'], [4, 'Rough'],
@@ -352,13 +356,13 @@
       if (!byDay.has(key)) { byDay.set(key, []); warned.set(key, warningLevel(bomDay(key)?.warning || '')); }
       byDay.get(key).push({ i, j, hour: +t.slice(11, 13), hs: m.wave_height[j], ...seaRating(m.wave_height[j], h.wind_speed_10m[i], warned.get(key)) });
     });
-    const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: hours.reduce((a, b) => b.hs > a.hs ? b : a) }));
+    const days = [...byDay].map(([key, hours]) => ({ key, hours, peak: (boatHours(hours)[0] ? boatHours(hours) : hours).reduce((a, b) => b.hs > a.hs ? b : a) }));
     $('sea-body').hidden = !days.length;
     $('sea-empty').hidden = !!days.length;
     if (!days.length) { sea = null; $('sea-empty').textContent = 'Wave forecast not available yet.'; return; }
     // One scale for all days, so a big day looks big next to a small one: units
     // of the picture per metre, zoomed out further only if the biggest needs it
-    sea = { days, today, unit: Math.min(8.5, 75 / Math.max(...days.map(d => d.peak.hs))) };
+    sea = { days, today, unit: Math.min(8.5, 75 / Math.max(...days.flatMap(d => d.hours.map(x => x.hs)))) };
 
     if (!days.some(d => d.key === seaPick.day)) { seaPick.day = null; seaPick.hour = null; }
     const chosen = seaPick.day || days[0].key;
@@ -373,7 +377,7 @@
         el('span', 'sea-day-sky', SKY(h.weather_code?.[noon.i])));
       // Morning and afternoon at a glance, each at its worst
       const halves = el('span', 'sea-halves');
-      [['morning', d.hours.filter(x => x.hour < 12)], ['afternoon', d.hours.filter(x => x.hour >= 12)]].forEach(([name, half]) => {
+      [['morning', boatHours(d.hours).filter(x => x.hour < 12)], ['afternoon', boatHours(d.hours).filter(x => x.hour >= 12)]].forEach(([name, half]) => {
         const bar = el('i');
         if (half.length) {
           const rating = RATINGS[Math.max(...half.map(x => x.level))];
@@ -421,10 +425,10 @@
     const limit = level === 2 ? APP_CONFIG.seaLimits.dangerous : APP_CONFIG.seaLimits.risky;
     $('sea-why').hidden = !level;
     $('sea-why').textContent = !level ? ''
-      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning for this day` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
+      : 'Why: ' + why.map(w => w === 'warning' ? `${warningLevel(bomDay(day.key)?.warning || '') === 2 ? 'gale' : 'strong wind'} warning` : w === 'waves' ? `waves around ${fmt(hs, 1)} m (limit ${limit.waves.toFixed(1)} m)`
         : `wind ${fmt(wind(h.wind_speed_10m[i]))} ${windLabel()} (limit ${fmt(wind(limit.wind))} ${windLabel()})`).join(' and ') + '.';
-    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m, with single waves up to ${fmt(max, 1)} m${period > 0 ? `, about ${fmt(period)} seconds apart` : ''}. ` +
-      `Biggest this day: ${fmt(day.peak.hs, 1)} m around ${h.time[day.peak.i].slice(11, 16)}.`;
+    $('sea-text').textContent = `Waves around ${fmt(hs, 1)} m${period > 0 ? `, ${fmt(period)} seconds apart` : ''}. ` +
+      `Biggest: ${fmt(day.peak.hs, 1)} m at ${h.time[day.peak.i].slice(11, 16)}. Single waves up to ${fmt(max, 1)} m.`;
 
     const ms = sydneyMs(h.time[i]);
     // On the current hour the tide is for this minute, not the top of the hour
@@ -758,8 +762,8 @@
     warningsCard.classList.toggle('has-warnings', list.length > 0);
     warningsBody.replaceChildren();
     if (!list.length) {
-      warningsBody.append(stale ? el('p', null, `No marine warnings for Sydney waters when last checked, ${ageLabel(at)}.`)
-        : el('p', 'all-clear', '✓ No current marine warnings for Sydney waters.'));
+      warningsBody.append(stale ? el('p', null, `None for Sydney waters when checked ${ageLabel(at)}.`)
+        : el('p', 'all-clear', '✓ None for Sydney waters.'));
     }
     if (stale) warningsBody.append(el('p', 'warnings-stale', '⚠️ This is old. Check BOM for newer warnings before heading out.'));
     list.forEach(w => {
@@ -824,7 +828,7 @@
     const buoy = buoys.find(b => b.offshore && mins(b) < AGE.buoy.old);
     if (model && buoy) {
       const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
-      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy's last reading was ${fmt(buoy.hs, 1)} m waves, forecast ${fmt(f, 1)} m`);
+      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the offshore Sydney buoy's last reading was ${fmt(buoy.hs, 1)} m waves, forecast ${fmt(f, 1)} m`);
     }
     // On the forecast itself, so nobody trusts it without seeing this
     $('sea-over').hidden = !over.length;
@@ -963,7 +967,7 @@
     renderUpdated();
     // Say plainly when there was nothing newer: the source itself is half-hourly
     if (!feedOk) refreshMsg.textContent = offline() ? 'No signal. Showing the saved copy.' : "Couldn't get new data. Showing the saved copy.";
-    else if (!wxNote) refreshMsg.textContent = dataAt() > before || !Number.isFinite(before) ? 'New data loaded.' : 'Nothing newer yet. Comes about every 30 min.';
+    else if (!wxNote) refreshMsg.textContent = dataAt() > before || !Number.isFinite(before) ? 'New data loaded.' : 'Nothing newer yet.';
   });
   // Ages keep counting while the app stays open, and the open page checks for new data
   setInterval(() => {
