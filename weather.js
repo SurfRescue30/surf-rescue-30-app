@@ -21,7 +21,7 @@
   const wxNow = $('wx-now'), wxStrip = $('wx-strip'), wxUpdated = $('wx-updated');
   const warningsCard = $('warnings-card'), warningsSummary = $('warnings-summary');
   const warningsBody = $('warnings-body'), warnBadge = $('warn-badge'), warnBanner = $('warning-banner');
-  const bomBody = $('bom-body'), wwCard = $('ww-card'), wwBody = $('ww-body');
+  const wwCard = $('ww-card'), wwBody = $('ww-body');
   const mapWrap = $('map-wrap'), mapPills = $('map-pills'), mapCredit = $('map-credit');
   const unitPills = $('wind-unit');
 
@@ -625,24 +625,30 @@
     });
   }
 
-  // The official forecast for the chosen day, next to the model's numbers
-  function renderSeaBom(key) {
+  // The official forecast for the chosen day, next to the model's numbers. The
+  // only place BOM's text appears, so it stays even if the sea forecast is missing.
+  function renderSeaBom(key = sea ? seaPick.day || sea.today : sydneyKey(new Date()).slice(0, 10)) {
     const p = bomDay(key);
     // Not repeated when the warnings line just above already names it
     $('sea-warning').hidden = !p?.warning || p.warning === topWarning;
     $('sea-warning').textContent = p?.warning ? '⚠️ ' + p.warning : '';
     const box = $('sea-bom');
-    box.replaceChildren();
-    $('sea-bom-box').hidden = !p;
-    if (!p) return;
+    if (!p) {
+      const last = feed?.data.bom?.areas?.find(a => /^Sydney Coast/i.test(a.name))?.periods.at(-1);
+      box.replaceChildren(el('p', 'muted', last ? `BOM's Sydney Coast forecast only goes to ${last.label}.`
+        : feed ? 'BOM forecast not available yet.' : `BOM forecast unavailable, ${offline() ? 'no signal' : "the weather feed didn't answer"}.`));
+      return;
+    }
     const wrap = el('div', 'bom-period');
-    wrap.append(el('div', 'bom-when', `BOM for Sydney Coast, ${p.label}`));
-    [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')]].filter(([, v]) => v).forEach(([k, v]) => {
+    wrap.append(el('div', 'bom-when', `Sydney Coast, ${p.label}`));
+    [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', [p.swell1, p.swell2].filter(Boolean).join(' ')],
+      ['Weather', inUnits(p.weather)], ['Caution', inUnits(p.caution)]].filter(([, v]) => v).forEach(([k, v]) => {
       const row = el('p');
       row.append(el('strong', null, k + ': '), v);
       wrap.append(row);
     });
-    box.append(wrap);
+    if (feed.data.bom.issued) wrap.append(el('p', 'muted small', `Issued ${feed.data.bom.issued}`));
+    box.replaceChildren(wrap);
   }
 
   const seaStep = pos => {
@@ -778,29 +784,6 @@
     });
   }
 
-  function renderBom(bom) {
-    bomBody.replaceChildren();
-    if (!bom?.areas?.length) { bomBody.append(el('p', 'muted', 'BOM forecast not available yet.')); return; }
-    if (bom.issued) bomBody.append(el('p', 'muted small', `Issued ${bom.issued}`));
-    bom.areas.filter(a => /^Sydney Coast/i.test(a.name)).forEach(area => {
-      bomBody.append(el('h3', null, area.name));
-      area.periods.slice(0, 2).forEach(p => {
-        const box = el('div', 'bom-period');
-        box.append(el('div', 'bom-when', p.label));
-        if (p.warning) box.append(el('div', 'bom-warning', '⚠️ ' + p.warning));
-        [[windsLabel(), inUnits(p.winds)], ['Seas', p.seas], ['Swell', p.swell1], ['', p.swell2], ['Weather', inUnits(p.weather)], ['Caution', inUnits(p.caution)]]
-          .filter(([, v]) => v)
-          .forEach(([k, v]) => {
-            const row = el('p');
-            if (k) row.append(el('strong', null, k + ': '));
-            row.append(v);
-            box.append(row);
-          });
-        bomBody.append(box);
-      });
-    });
-  }
-
   // ── Measured wind and waves (BOM stations, Sydney buoy) ───────────
   // Real readings, each with its age. Old ones are greyed, then dropped: an
   // hours-old wind shown as current is worse than none. The buoy reports late.
@@ -863,7 +846,7 @@
     markReady('feed');
     const updated = data.updated ? new Date(data.updated).getTime() : at;
     renderWarnings(data.warnings || [], updated);
-    renderBom(data.bom);
+    renderSeaBom();
     renderWw(data.ww);
     renderMeasured();
     renderUpdated();
@@ -903,7 +886,7 @@
         else {
           const why = offline() ? 'no signal' : "the warnings feed didn't answer";
           warningsBody.replaceChildren(el('p', 'muted', `Warnings unavailable — ${why}. Check BOM directly.`));
-          bomBody.replaceChildren(el('p', 'muted', `BOM forecast unavailable — ${why}.`));
+          renderSeaBom();
           markReady('feed');
         }
         return c?.data || null;

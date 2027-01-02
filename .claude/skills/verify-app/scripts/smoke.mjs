@@ -543,8 +543,7 @@ await check('weather tab: warnings, now tiles, tide, sun and first/last light', 
       .map(e => e.at.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Sydney' }));
   });
   assert(JSON.stringify(tideTimes) === JSON.stringify(expected), `tide order ${tideTimes} expected ${expected}`);
-  assert((await page.textContent('#bom-body')).includes('Strong Wind Warning for Saturday'), 'BOM forecast not shown');
-  assert(!(await page.textContent('#bom-body')).includes('Illawarra'), 'BOM forecast should be Sydney Coast only');
+  assert(await page.locator('#bom-card').count() === 0 && !(await page.textContent('#panel-weather')).includes('Illawarra'), 'BOM forecast once, Sydney Coast only');
 });
 
 await check('weather tab shows a loading screen until the data is in', async () => {
@@ -601,6 +600,7 @@ await check('weather: when the forecast service never answers, it says so (not "
   await p5.click('[data-tab="weather"]');
   await p5.waitForSelector('#sea-empty .wx-retry', { timeout: 15000 });
   const msg = await p5.textContent('#sea-empty');
+  assert(await p5.isVisible('#sea-bom-box summary') && (await p5.textContent('#sea-bom')).trim(), 'BOM text gone when the sea forecast is missing');
   assert(!/Loading/.test(msg), 'boating forecast stuck on loading');
   assert(!/no signal/i.test(msg) && /didn't answer/.test(msg), `message: "${msg}"`);
   // Service back: Try again now loads it
@@ -679,7 +679,7 @@ await check('weather: measured readings show their age, grey out, drop off, and 
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
   assert(swap.tiles === 2 && swap.old === 1 && /Kurnell/.test(swap.text) && /5\.0 m S/.test(swap.text) && !/Collaroy|1\.0 m/.test(swap.text), JSON.stringify(swap));
   assert(gone.tiles === 0 && /Wind\s+No recent reading\s+Waves\s+No recent reading/.test(gone.text), JSON.stringify(gone));
-  const order = await page.evaluate(() => ['warnings-card', 'sea-card', 'measured-card', 'wx-now', 'wx-strip', 'map-wrap', 'bom-card'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const order = await page.evaluate(() => ['warnings-card', 'sea-card', 'measured-card', 'wx-now', 'wx-strip', 'map-wrap'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
   assert(order, 'weather cards out of order');
   assert(none.hidden, 'card shown with no measurements in the feed');
   assert(/No current warnings/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
@@ -774,7 +774,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
   assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
-  assert(/BOM for/.test(await page.textContent('#sea-bom')) && (await page.isVisible('#sea-warning') || /Strong Wind Warning/i.test(await page.textContent('#warnings-summary'))), 'BOM for today missing');
+  assert(/Sydney Coast, [\s\S]*Winds: [\s\S]*Seas: [\s\S]*Weather: [\s\S]*Issued /.test(await page.textContent('#sea-bom')) && (await page.isVisible('#sea-warning') || /Strong Wind Warning/i.test(await page.textContent('#warnings-summary'))), 'BOM for today missing');
   assert(!(await page.isVisible('#sea-warning')) || !(await page.textContent('#sea-warning')).includes((await page.textContent('#warnings-body strong')).replace('⚠️ ', '')), 'same warning shown twice');
   await page.click('#sea-bom-box summary');
   assert(await page.isVisible('#sea-bom'), 'BOM forecast does not open');
@@ -782,6 +782,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/UV11Extreme/.test(await page.textContent('#sea-tiles')), 'UV tile');
   assert((await page.textContent('#panel-info')).includes('7.6 m Noosa Cat'), 'boat length should match the Info tab');
   await page.click('.sea-day:nth-child(2)');
+  assert(/only goes to \S+ \d+ \w+\./.test(await page.textContent('#sea-bom')), `day past the end of the BOM forecast not explained: ${await page.textContent('#sea-bom')}`);
   assert(/08:00$/.test(await page.textContent('#sea-hour')), 'next day does not open at 08:00');
   assert(/Manageable/.test(await page.textContent('#sea-rating')), 'no warning tomorrow: 1.6 m is green');
   assert(!(await page.isVisible('#sea-warning')), "today's warning shown on tomorrow");
@@ -953,7 +954,7 @@ await check('wind units switch to km/h and are remembered', async () => {
   await page.click('#wind-unit label:has-text("km/h")');
   assert((await page.textContent('#sea-tiles')).includes('28 km/h NNE'), 'tiles not in km/h');
   assert((await page.textContent('.strip .row-wind th')).includes('km/h'), 'strip not in km/h');
-  for (const id of ['#sea-card', '#bom-card']) {
+  for (const id of ['#sea-card']) {
     // textContent, minus the "converted from knots" label
     const text = (await page.textContent(id)).replace('(converted from knots)', '');
     assert(/Northerly 35 to 45 km\/h/.test(text), `${id}: BOM winds not in km/h`);

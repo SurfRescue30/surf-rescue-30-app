@@ -116,7 +116,7 @@ export const SCREENS = [
         data: 'BOM via its public FTP service, fetched every 30 minutes by a GitHub job.',
         note: 'If there is no signal, the last saved copy is shown with its age.' },
       { selector: '#sea-card', title: 'Coastal Boating Forecast',
-        what: 'Five days of sea conditions off Malabar, hour by hour. A moving sea is drawn from the hour\'s swell and wind waves (smooth in a clean swell, lumpy with whitecaps and spray in wind) with our 7.6 m boat riding it at the same scale, under the sky for that hour (sun, cloud, rain, storm or night). The dial shows the wind for that hour (the arrow points where it is going) and the small bar at the side shows the average and biggest wave. Below it are a green, yellow or red rating with the reason, a paragraph on what the ride would be like, wind, waves, swell, tide (with the next high and low), rain and UV for that hour, and the BOM forecast and any warning for that day.',
+        what: 'Five days of sea conditions off Malabar, hour by hour. A moving sea is drawn from the hour\'s swell and wind waves (smooth in a clean swell, lumpy with whitecaps and spray in wind) with our 7.6 m boat riding it at the same scale, under the sky for that hour (sun, cloud, rain, storm or night). The dial shows the wind for that hour (the arrow points where it is going) and the small bar at the side shows the average and biggest wave. Below it are a green, yellow or red rating with the reason, a paragraph on what the ride would be like, wind, waves, swell, tide (with the next high and low), rain and UV for that hour, and the full BOM forecast for that day (winds, seas, swell, weather, cautions), folded to one line; BOM covers about three days.',
         use: 'Tap a day (the two colour lines are morning and afternoon, each at its worst; thicker is worse), then drag the dot along the colour bar under the picture or tap ‹ › to change the hour. The picture and everything below it follow. The coloured bar shows the whole day (taller and redder is worse). Today opens at the current hour, other days at 08:00.',
         data: 'Open-Meteo: one wind model, and for each hour the highest of three wave models (French, US, German), for a point 1.7 NM off Malabar; tide calculated on the phone from Fort Denison tide constants (within 3 minutes of the real turn, median; works with no signal); BOM coastal waters forecast for the days it covers.',
         note: 'The boat is drawn upside down when an hour is rated dangerous. Colours are a guide only: yellow from 2.5 m waves or 18 kn of wind, red from 3.5 m or 26 kn, set for our 7.6 m boat and an experienced crew. A strong wind warning makes the day at least yellow, a gale warning red. The skipper decides. Models can read lower than BOM in heavy weather, so BOM is shown beside it.' },
@@ -152,10 +152,6 @@ export const SCREENS = [
         what: 'Windy map with Wind, Waves and Radar layers, and a Full screen map button.',
         use: 'Loads when you scroll to it, so the rest of the tab is quick; a spinner shows while a layer loads. Use Full screen map for pinch zoom, so the page can\'t take the gesture. On Radar a white dot marks Malabar (it hides once you move the map); tap ▶ to play the last hour.',
         note: 'Windy\'s free embed has no autoplay setting.' },
-      { selector: '#bom-card', title: 'Full BOM marine forecast',
-        use: 'Folded to one line; tap to open it.',
-        what: 'The official BOM forecast for Sydney Coast (Broken Bay to Port Hacking): winds, seas, swell, weather and cautions for today and tomorrow.',
-        data: 'BOM coastal waters forecast (FTP), every 30 minutes.' },
       { selector: '.source-links', title: 'BOM links',
         what: 'Links to the full BOM pages for Sydney waters, warnings and the radar loop, for anything not shown in the app.' }
     ]
