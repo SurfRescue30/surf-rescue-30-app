@@ -145,6 +145,10 @@
         </div>
         <p>Loading weather…</p>
       </div>
+      <div id="wx-fresh">
+        <p><span id="wx-updated"></span><span id="wx-refresh-msg" role="status"></span></p>
+        <button id="wx-refresh" type="button">Refresh</button>
+      </div>
       <details class="card warn-fold" id="warnings-card">
         <summary id="warnings-summary">Warnings</summary>
         <div id="warnings-body"><p class="muted">Loading…</p></div>
@@ -152,18 +156,14 @@
 
       <details class="card" id="measured-card" hidden>
         <summary id="measured-line"></summary>
-        <div id="measured-body"></div>
-        <details id="measured-about">
-          <summary>About these readings</summary>
-          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named in the line above if it's worse than forecast.</p>
-          <p>There's no wave buoy closer than about 13 NM north. The Sydney one is offshore but reports late; when its reading is over 3 hours old, the Collaroy one is shown instead. That one is close inshore and can read low in a southerly.</p>
-          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.</p>
-        </details>
+        <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named above if it's worse than forecast.</p>
+        <p>Waves are from the Sydney offshore buoy, about 13 NM north of Malabar. It reports a few hours late, so check the time beside it. The height is swell and wind waves together, averaged over the biggest third, so some waves are bigger.</p>
+        <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory via AODN (CC BY 4.0), not quality-checked.</p>
       </details>
 
       <div class="card" id="sea-card">
         <h2>Coastal Boating Forecast</h2>
-        <p class="sea-place">Malabar offshore <span id="wx-updated"></span></p>
+        <p class="sea-place">Malabar offshore</p>
         <div class="muted" id="sea-empty">Loading forecast…</div>
         <div id="sea-body" hidden>
           <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
