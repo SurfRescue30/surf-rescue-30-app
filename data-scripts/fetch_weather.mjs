@@ -125,10 +125,10 @@ function getWind() {
     return [{ name, at: new Date(at).toISOString(), kn: +kn, gust: Number.isFinite(+gust) ? +gust : null, dir: val('wind_dir') || '' }];
   });
 }
-// Wave buoys through the Australian Ocean Data Network, CC BY 4.0. Sydney (Manly
-// Hydraulics Laboratory) is offshore but a few hours late with gaps; Collaroy
-// Narrabeen (IMOS) is prompt but close inshore, so it can read low.
-const BUOYS = [{ site: 'Sydney', name: 'Sydney buoy', offshore: true }, { site: 'Collaroy Narrabeen', name: 'Collaroy buoy', offshore: false }];
+// Wave buoy through the Australian Ocean Data Network, CC BY 4.0. Only Sydney (Manly
+// Hydraulics Laboratory): offshore, but a few hours late with gaps. Collaroy was
+// dropped in Jan 2027: it's inshore, off the crew's patch, and read half the height.
+const BUOYS = [{ site: 'Sydney', name: 'Sydney buoy', offshore: true }];
 async function getBuoys() {
   const since = new Date(Date.now() - 24 * 3600000).toISOString().slice(0, 19) + 'Z';
   const q = new URLSearchParams({ service: 'WFS', version: '1.0.0', request: 'GetFeature', outputFormat: 'application/json',

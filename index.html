@@ -150,20 +150,10 @@
         <div id="warnings-body"><p class="muted">Loading…</p></div>
       </details>
 
-      <details class="card" id="measured-card" hidden>
-        <summary id="measured-line"></summary>
-        <div id="measured-body"></div>
-        <details id="measured-about">
-          <summary>About these readings</summary>
-          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named in the line above if it's worse than forecast.</p>
-          <p>There's no wave buoy closer than about 13 NM north. The Sydney one is offshore but reports late; when its reading is over 3 hours old, the Collaroy one is shown instead. That one is close inshore and can read low in a southerly.</p>
-          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory and IMOS, via AODN (CC BY 4.0), not quality-checked.</p>
-        </details>
-      </details>
-
       <div class="card" id="sea-card">
         <h2>Coastal Boating Forecast</h2>
         <p class="sea-place">Malabar offshore <span id="wx-updated"></span></p>
+        <p class="measured-over" id="sea-over" hidden></p>
         <div class="muted" id="sea-empty">Loading forecast…</div>
         <div id="sea-body" hidden>
           <div class="sea-days" id="sea-days" role="radiogroup" aria-label="Forecast day"></div>
@@ -189,13 +179,21 @@
             <summary>BOM forecast for this day</summary>
             <div id="sea-bom"></div>
           </details>
-          <details>
-            <summary>About this forecast</summary>
-            <p>Model forecast for Malabar offshore (33°58.2′S 151°18.0′E); expect bigger seas further out. Wave height is the highest of three forecasts, to lean to the cautious side. "Waves" is wind waves and swell together, and is the average of the biggest third, as forecasts quote it. The average of all waves is about 0.6 of that, and an occasional single wave can be twice it.</p>
-            <p id="sea-limits"></p>
-          </details>
-          <p class="sea-foot">The colours are a guide only. The skipper decides.</p>
         </div>
+      </div>
+
+      <div class="card" id="measured-card" hidden>
+        <div class="measured-head">
+          <h2>Last live readings</h2>
+          <button id="wx-refresh" type="button"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button>
+        </div>
+        <p id="wx-refresh-msg" role="status"></p>
+        <details id="measured-notes">
+          <summary id="measured-line"></summary>
+          <p>Real readings, not a forecast. Wind is from the nearest station with a recent reading, usually Little Bay (1.3 NM from Malabar), on land, so expect more offshore. Kurnell is checked too, and is named above if it's worse than forecast.</p>
+          <p>Waves are from the Sydney offshore buoy, about 13 NM north of Malabar. It reports a few hours late, so check the time beside it. The height is swell and wind waves together, averaged over the biggest third, so some waves are bigger.</p>
+          <p>Wind: Bureau of Meteorology. Waves: Manly Hydraulics Laboratory via AODN (CC BY 4.0), not quality-checked.</p>
+        </details>
       </div>
 
       <div class="unit-row">
@@ -434,7 +432,6 @@
           </tbody>
         </table>
       </details>
-
     </section>
     <!-- ── Bottom bar: tabs either side of the microphone, on every tab ── -->
     <div id="bottom-bar">

@@ -28,6 +28,8 @@
   let loadedAt = 0;
   let model = null; // last Open-Meteo data, re-rendered when units change
   let feed = null;  // last weather.json
+  let wxNote = '';  // why the forecast is a saved copy, if it is
+  let feedOk = false; // did the last check reach weather.json?
 
   // ── Units (remembered per device) ─────────────────────────────────
   let units = { wind: 'kn' };
@@ -272,7 +274,8 @@
   function renderModel({ wx, sea }, at) {
     model = { data: { wx, sea }, at };
     markReady('model');
-    wxUpdated.textContent = ageLabel(at);
+    wxNote = '';
+    renderUpdated();
     const h = wx.hourly, m = sea.hourly;
     const nowKey = sydneyKey(new Date());
     let start = h.time.findIndex(t => t.slice(0, 13) >= nowKey);
@@ -436,9 +439,6 @@
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
     $('sea-ride').textContent = rideFor(hs);
-    const { risky, dangerous } = APP_CONFIG.seaLimits;
-    const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
-    $('sea-limits').textContent = `Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
@@ -804,54 +804,46 @@
   // ── Measured wind and waves (BOM stations, Sydney buoy) ───────────
   // Real readings, each with its age. Old ones are greyed, then dropped: an
   // hours-old wind shown as current is worse than none. The buoy reports late.
+  // Sydney's offshore buoy only (crew decision, Jan 2027): never an inshore one.
   const AGE = { wind: { old: 90, drop: 180 }, buoy: { old: 180, drop: 360 } };   // minutes
   const ABOVE = { wind: 5, waves: 0.5 };   // how far over the forecast is worth saying
   function renderMeasured() {
-    const m = feed?.data.measured, card = $('measured-card'), body = $('measured-body');
+    const m = feed?.data.measured, card = $('measured-card');
     card.hidden = !m;
-    if (!m) return;
+    if (!m) { $('sea-over').hidden = true; return; }
     const mins = r => (Date.now() - Date.parse(r.at)) / 60000;
     const wnd = (m.wind || []).filter(r => mins(r) < AGE.wind.drop);
-    const buoys = (m.buoys || []).filter(r => mins(r) < AGE.buoy.drop);
-    const when = r => `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`;
-    const cls = (r, a) => mins(r) >= a.old ? 'is-old' : '';
-    // One wind and one wave reading: the closest station and the offshore buoy,
-    // unless theirs is old and the other's isn't. (Both lists are in that order.)
-    const pick = (list, a) => list.find(r => mins(r) < a.old) || list[0];
-    const w = pick(wnd, AGE.wind), b = pick(buoys, AGE.buoy), tiles = [];
-    if (w) tiles.push(tile(`Wind, ${w.name}`, `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`,
-      [w.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`, when(w)].filter(Boolean), cls(w, AGE.wind)));
-    if (b) tiles.push(tile(`Waves, ${b.name.replace(' buoy', '')}`, `${fmt(b.hs, 1)} m ${b.dir == null ? '' : compass(b.dir)}`,
-      [b.offshore ? 'offshore buoy' : 'inshore, may read low', when(b)], cls(b, AGE.buoy)));
-    // Closed, the card is a short summary; a tap opens the tiles
-    const line = $('measured-line'), text = el('span', 'measured-text');
-    line.replaceChildren(text);
-    if (!tiles.length) {
-      text.append('No recent measured readings');
-      body.replaceChildren(el('p', 'muted', 'Check BOM directly for current readings.'));
-      return;
-    }
-    const head = el('span'), r = w || b;
-    head.append(el('b', null, `Measured ${w ? `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}` : `${fmt(b.hs, 1)} m waves`}`),
-      w?.gust == null ? '' : `, gusts ${fmt(wind(w.gust))} ${windLabel()}`);
-    text.append(head, el('span', 'measured-when', `${r.name}, ${when(r)}`));
-    const grid = el('div', 'tiles');
-    grid.append(...tiles);
+    const buoys = (m.buoys || []).filter(r => r.offshore && mins(r) < AGE.buoy.drop);
+    // The closest wind station, unless its reading is old and the other's isn't
+    const w = wnd.find(r => mins(r) < AGE.wind.old) || wnd[0], b = buoys[0];
+    const reading = (label, r, a, big, small) => {
+      const box = el('span', `reading ${r && mins(r) >= a.old ? 'is-old' : ''}`);
+      box.append(el('span', 'reading-label', label), el('b', null, r ? big : 'No recent reading'));
+      if (r) box.append(el('span', null, small), el('span', 'measured-when', r.name),
+        el('span', 'measured-when', `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`));
+      return box;
+    };
+    const pair = el('span', 'readings');
+    pair.append(
+      reading('Wind', w, AGE.wind, w && `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`, w?.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`),
+      reading('Waves', b, AGE.buoy, b && `${fmt(b.hs, 1)} m${b.dir == null ? '' : ` ${compass(b.dir)}`}`, b?.period ? `${fmt(b.period)} s apart` : ''));
+    $('measured-line').replaceChildren(pair);
 
     // Say so when it's worse out there than forecast for that same hour
     const over = [], fresh = wnd.filter(r => mins(r) < AGE.wind.old).sort((a, b) => b.kn - a.kn)[0];
     const hourOf = r => sydneyKey(new Date(r.at)).slice(0, 13);
     if (model && fresh) {
       const h = model.data.wx.hourly, f = h.wind_speed_10m[h.time.findIndex(t => t.slice(0, 13) === hourOf(fresh))];
-      if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name} measured ${fmt(wind(fresh.kn))} ${windLabel()}, forecast was ${fmt(wind(f))} ${windLabel()}`);
+      if (f != null && fresh.kn - f >= ABOVE.wind) over.push(`${fresh.name}'s last reading was ${fmt(wind(fresh.kn))} ${windLabel()}, forecast ${fmt(wind(f))} ${windLabel()}`);
     }
     const buoy = buoys.find(b => b.offshore && mins(b) < AGE.buoy.old);
     if (model && buoy) {
       const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
-      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy measured ${fmt(buoy.hs, 1)} m waves, forecast was ${fmt(f, 1)} m`);
+      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy's last reading was ${fmt(buoy.hs, 1)} m waves, forecast ${fmt(f, 1)} m`);
     }
-    if (over.length) text.append(el('span', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}`));
-    body.replaceChildren(grid);
+    // On the forecast itself, so nobody trusts it without seeing this
+    $('sea-over').hidden = !over.length;
+    $('sea-over').textContent = over.length ? `⚠️ Worse than forecast: ${over.join('; ')}` : '';
   }
 
   function renderWw(ww) {
@@ -872,6 +864,7 @@
     renderBom(data.bom);
     renderWw(data.ww);
     renderMeasured();
+    renderUpdated();
     if (model) renderModel(model.data, model.at); // tide may now come from WillyWeather
   }
 
@@ -899,9 +892,10 @@
     // since Nov 2026, the Open-Meteo forecast too, fetched there with retries.
     // Phones calling Open-Meteo themselves often hang or get "too many
     // requests", so that's only the fallback when the file's copy is old.
-    const feedP = fetchHedged(`${APP_CONFIG.dataUrl}?t=${Math.floor(Date.now() / 300000)}`, { max: 2 })
-      .then(d => { cacheSet(FEED_CACHE, d); renderFeed(d, Date.now()); return d; })
+    const feedP = fetchHedged(`${APP_CONFIG.dataUrl}?t=${force ? Date.now() : Math.floor(Date.now() / 300000)}`, { max: 2 })
+      .then(d => { feedOk = true; cacheSet(FEED_CACHE, d); renderFeed(d, Date.now()); return d; })
       .catch(() => {
+        feedOk = false;
         const c = cacheGet(FEED_CACHE);
         if (c) renderFeed(c.data, c.at);
         else {
@@ -922,7 +916,7 @@
       const at = m && Date.parse(m.at);
       return m?.wx?.hourly && m?.sea?.hourly && at ? { data: { wx: m.wx, sea: m.sea }, at } : null;
     };
-    feedP.then(d => {
+    return feedP.then(d => {
       const fm = feedModel(d);
       // A copy without wave heights (published by an older workflow) can't draw the sea: ask directly
       if (fm?.data.sea.hourly.wave_height && Date.now() - fm.at < 90 * 60000) { useModel(fm.data, fm.at); return; }
@@ -937,7 +931,8 @@
           const best = [fm, saved].filter(Boolean).sort((a, b) => b.at - a.at)[0];
           if (best && Date.now() - best.at < 36 * 3600000) {
             renderModel(best.data, best.at);
-            wxUpdated.textContent += offline() ? ' (no signal — saved copy)' : " (forecast service didn't answer — saved copy, retrying)";
+            wxNote = offline() ? 'No signal, saved copy' : "Forecast service didn't answer. Saved copy, retrying";
+            renderUpdated();
             return;
           }
           const msg = el('p', 'muted', offline()
@@ -954,6 +949,50 @@
         });
     });
   }
+  // ── When the page was updated, and Refresh ────────────────────────
+  // The older of the two parts, so the time never flatters the page
+  const dataAt = () => {
+    const f = feed && (feed.data.updated ? Date.parse(feed.data.updated) : feed.at);
+    return Math.min(...[model?.at, f].filter(Boolean));
+  };
+  function renderUpdated() {
+    const at = dataAt();
+    if (!Number.isFinite(at)) return;
+    wxUpdated.textContent = `· updated ${ageLabel(at)}`;
+    wxUpdated.classList.toggle('is-stale', Date.now() - at > 2 * 3600000);
+    if (!refreshing) refreshMsg.textContent = wxNote;
+  }
+  const refreshBtn = $('wx-refresh'), refreshWord = refreshBtn.querySelector('span'), refreshMsg = $('wx-refresh-msg');
+  let refreshing = false;
+  refreshBtn.addEventListener('click', async () => {
+    if (refreshing) return;
+    const before = dataAt();
+    refreshing = true;
+    refreshBtn.setAttribute('aria-disabled', 'true');
+    refreshWord.textContent = 'Checking…';
+    refreshMsg.textContent = '';
+    try { await load(true); } catch { feedOk = false; }
+    refreshing = false;
+    refreshBtn.removeAttribute('aria-disabled');
+    refreshWord.textContent = 'Refresh';
+    renderUpdated();
+    // Say plainly when there was nothing newer: the source itself is half-hourly
+    if (!feedOk) refreshMsg.textContent = offline() ? 'No signal. Showing the saved copy.' : "Couldn't get new data. Showing the saved copy.";
+    else if (!wxNote) refreshMsg.textContent = dataAt() > before || !Number.isFinite(before) ? 'New data loaded.' : 'Nothing newer yet. Comes about every 30 min.';
+  });
+  // Ages keep counting while the app stays open, and the open page checks for new data
+  setInterval(() => {
+    if (document.hidden) return;
+    const msg = refreshMsg.textContent;
+    renderUpdated();
+    refreshMsg.textContent = msg === 'New data loaded.' ? '' : msg;
+    if (feed) {
+      renderWarnings(feed.data.warnings || [], feed.data.updated ? Date.parse(feed.data.updated) : feed.at);
+      renderMeasured();
+    }
+    if (!refreshing && panel.offsetParent) load();
+  }, 60000);
+
   // Signal back: fetch at once rather than waiting for the next retry
   window.addEventListener('online', () => { if (!model || Date.now() - model.at > 10 * 60000) load(true); });
 
@@ -1052,7 +1091,8 @@
   if (savedModel && Date.now() - savedModel.at < 36 * 3600000) {
     try {
       renderModel(savedModel.data, savedModel.at);
-      wxUpdated.textContent += ' · updating…';
+      wxNote = 'Checking for new data…';
+      renderUpdated();
     } catch { /* old cache shape — wait for fresh data */ }
   }
   load();
