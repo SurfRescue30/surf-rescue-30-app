@@ -824,7 +824,7 @@
     const buoy = buoys.find(b => b.offshore && mins(b) < AGE.buoy.old);
     if (model && buoy) {
       const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
-      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy's last reading was ${fmt(buoy.hs, 1)} m waves, forecast ${fmt(f, 1)} m`);
+      if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the offshore Sydney buoy's last reading was ${fmt(buoy.hs, 1)} m waves, forecast ${fmt(f, 1)} m`);
     }
     // On the forecast itself, so nobody trusts it without seeing this
     $('sea-over').hidden = !over.length;

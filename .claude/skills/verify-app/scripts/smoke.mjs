@@ -668,13 +668,14 @@ await check('weather: measured readings show their age, grey out, drop off, and 
   const [light, strong, fresh, old, swap, gone, none] = await Promise.all([
     show({ wind: [w('Kurnell', 20, 17)], buoys: [] }, ago(5), [], 5),
     show({ wind: [w('Kurnell', 20, 18)], buoys: [] }, ago(5), [], 5),
-    show({ wind: [w('Little Bay', 20, 16), w('Kurnell', 20, 40)], buoys: [b('Sydney buoy', 50, 2.6, true), b('Collaroy buoy', 30, 9, false)] }),
-    show({ wind: [w('Kurnell', 100, 40)], buoys: [b('Sydney buoy', 200, 5, true)] }, ago(100)),
-    show({ wind: [w('Little Bay', 100, 12), w('Kurnell', 20, 14)], buoys: [b('Sydney buoy', 200, 5, true), b('Collaroy buoy', 30, 1, false)] }),
-    show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Sydney buoy', 400, 5, true)] }, ago(300)),
+    show({ wind: [w('Little Bay', 20, 16), w('Kurnell', 20, 40)], buoys: [b('Offshore Sydney buoy', 50, 2.6, true), b('Collaroy buoy', 30, 9, false)] }),
+    show({ wind: [w('Kurnell', 100, 40)], buoys: [b('Offshore Sydney buoy', 200, 5, true)] }, ago(100)),
+    show({ wind: [w('Little Bay', 100, 12), w('Kurnell', 20, 14)], buoys: [b('Offshore Sydney buoy', 200, 5, true), b('Collaroy buoy', 30, 1, false)] }),
+    show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Offshore Sydney buoy', 400, 5, true)] }, ago(300)),
     show(undefined)]);
-  assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves\s+2\.6 m S\s+8 s apart\s+Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
-  assert(/Worse than forecast: Kurnell's last reading was 40 kn.*Sydney buoy's last reading was 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
+  assert(!/\bNM\b/.test(await page.$eval('#measured-card', e => e.textContent)), 'readings give a distance');
+  assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves\s+2\.6 m S\s+8 s apart\s+Offshore Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
+  assert(/Worse than forecast: Kurnell's last reading was 40 kn.*offshore Sydney buoy's last reading was 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
   assert(!/Worse/.test(light.text) && /Worse than forecast: Kurnell's last reading was 18 kn, forecast 5 kn/.test(strong.text), `18 kn minimum: ${light.text} | ${strong.text}`);
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
   assert(swap.tiles === 2 && swap.old === 1 && /Kurnell/.test(swap.text) && /5\.0 m S/.test(swap.text) && !/Collaroy|1\.0 m/.test(swap.text), JSON.stringify(swap));
