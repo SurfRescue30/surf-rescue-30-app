@@ -817,6 +817,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   await page.waitForTimeout(400);
   assert(before !== await sea(), 'the sea should move by itself');
   assert(/Malabar offshore/.test(await page.textContent('.sea-place')), 'location missing');
+  assert(!/About this forecast|guide only/.test(await page.textContent('#sea-card')) && /guide only.*skipper decides/i.test(await page.textContent('#about-forecast')), 'forecast notes belong on the Info tab');
   assert(await page.evaluate(() => document.querySelector('.sea-view').nextElementSibling.classList.contains('sea-time')), 'time slider should sit right under the picture');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
