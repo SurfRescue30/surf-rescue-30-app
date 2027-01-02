@@ -812,7 +812,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   const small = await page.$$eval('#sea-card button, #sea-card input[type=range], #sea-card summary, .sea-day', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 48).length);
   assert(!small, `${small} controls under 48px`);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page wider than the screen');
-  assert(/Biggest this day/.test(text), 'biggest waves of the day missing');
+  assert(/Biggest 04:00 to 22:00/.test(text), 'biggest waves of the day missing');
   const pic = await page.textContent('#sea-scene');
   assert(/Avg 1\.0 m/.test(pic) && /Max 3\.2 m/.test(pic) && /[NSEW]+ \d+ kn/.test(pic) && await page.locator('.s-arrow').count() === 1, `picture labels "${pic}"`);
   assert(!(await page.locator('.sea-view button').count()), 'the picture should have no buttons');
@@ -841,7 +841,7 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   // Tomorrow, hour by hour: [waves m, wind kn, rating]
   const day = hours.find(t => t.slice(0, 10) > hours[2].slice(0, 10)).slice(0, 10);
   const cases = [[2.4, 10, 'Manageable'], [2.5, 10, 'Risky'], [3.4, 10, 'Risky'], [3.5, 10, 'Dangerous'], [0.4, 18, 'Risky'], [0.4, 26, 'Dangerous'], [0.4, 17, 'Manageable']];
-  const at = t => t.slice(0, 10) === day ? cases[+t.slice(11, 13)] : null;
+  const at = t => t.slice(0, 10) !== day ? null : t.slice(11, 13) === '23' ? [4, 10] : cases[+t.slice(11, 13)];
   const wx = { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: hours.map(t => at(t)?.[1] ?? 10) } };
   const gale = JSON.parse(JSON.stringify(feedFixture));
   gale.bom.areas[0].periods[0].warning = 'Gale Warning for Sydney Coast';
@@ -871,6 +871,9 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   // Morning and afternoon keep their own colours: tomorrow's test data is dangerous early, calm after noon
   const halves = await p.$$eval('.sea-day:nth-child(2) .sea-halves i', els => els.map(e => `${e.textContent.trim()} ${e.className}`));
   assert(halves[0] === 'morning Dangerous rate-danger' && halves[1] === 'afternoon Manageable rate-ok', `day tile ${halves}`);
+
+  // 3.5 m at 03:00 and 4 m at 23:00 are outside the boat's hours, so the day's summary leaves them out
+  assert(/Biggest 04:00 to 22:00: 0\.5 m around 07:00/.test(await p.textContent('#sea-text')), await p.textContent('#sea-text'));
 
   // Waves pass the boat at the forecast period in a 3.5 m wind-driven sea
   await p.click('#start-btn');
