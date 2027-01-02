@@ -813,7 +813,7 @@
   function renderMeasured() {
     const m = feed?.data.measured, card = $('measured-card');
     card.hidden = !m;
-    if (!m) return;
+    if (!m) { $('sea-over').hidden = true; return; }
     const mins = r => (Date.now() - Date.parse(r.at)) / 60000;
     const wnd = (m.wind || []).filter(r => mins(r) < AGE.wind.drop);
     const buoys = (m.buoys || []).filter(r => r.offshore && mins(r) < AGE.buoy.drop);
@@ -826,12 +826,11 @@
         el('span', 'measured-when', `${hhmm(new Date(r.at))}, ${ageLabel(Date.parse(r.at))}`));
       return box;
     };
-    const text = el('span', 'measured-text'), pair = el('span', 'readings');
+    const pair = el('span', 'readings');
     pair.append(
-      reading('Measured wind', w, AGE.wind, w && `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`, w?.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`),
-      reading('Measured waves', b, AGE.buoy, b && `${fmt(b.hs, 1)} m${b.dir == null ? '' : ` ${compass(b.dir)}`}`, b?.period ? `${fmt(b.period)} s apart` : ''));
-    text.append(pair);
-    $('measured-line').replaceChildren(text);
+      reading('Wind', w, AGE.wind, w && `${fmt(wind(w.kn))} ${windLabel()} ${w.dir}`, w?.gust == null ? '' : `gusts ${fmt(wind(w.gust))} ${windLabel()}`),
+      reading('Waves', b, AGE.buoy, b && `${fmt(b.hs, 1)} m${b.dir == null ? '' : ` ${compass(b.dir)}`}`, b?.period ? `${fmt(b.period)} s apart` : ''));
+    $('measured-line').replaceChildren(pair);
 
     // Say so when it's worse out there than forecast for that same hour
     const over = [], fresh = wnd.filter(r => mins(r) < AGE.wind.old).sort((a, b) => b.kn - a.kn)[0];
@@ -845,7 +844,9 @@
       const h = model.data.sea.hourly, f = h.wave_height?.[h.time.findIndex(t => t.slice(0, 13) === hourOf(buoy))];
       if (f != null && buoy.hs - f >= ABOVE.waves) over.push(`the Sydney buoy measured ${fmt(buoy.hs, 1)} m waves, forecast was ${fmt(f, 1)} m`);
     }
-    if (over.length) text.append(el('span', 'measured-over', `⚠️ Worse than forecast: ${over.join('; ')}`));
+    // On the forecast itself, so nobody trusts it without seeing this
+    $('sea-over').hidden = !over.length;
+    $('sea-over').textContent = over.length ? `⚠️ Worse than forecast: ${over.join('; ')}` : '';
   }
 
   function renderWw(ww) {
@@ -960,23 +961,23 @@
   function renderUpdated() {
     const at = dataAt();
     if (!Number.isFinite(at)) return;
-    wxUpdated.textContent = `Updated ${hhmm(new Date(at))}, ${ageLabel(at)}`;
+    wxUpdated.textContent = `· updated ${ageLabel(at)}`;
     wxUpdated.classList.toggle('is-stale', Date.now() - at > 2 * 3600000);
     if (!refreshing) refreshMsg.textContent = wxNote;
   }
-  const refreshBtn = $('wx-refresh'), refreshMsg = $('wx-refresh-msg');
+  const refreshBtn = $('wx-refresh'), refreshWord = refreshBtn.querySelector('span'), refreshMsg = $('wx-refresh-msg');
   let refreshing = false;
   refreshBtn.addEventListener('click', async () => {
     if (refreshing) return;
     const before = dataAt();
     refreshing = true;
     refreshBtn.setAttribute('aria-disabled', 'true');
-    refreshBtn.textContent = 'Checking…';
+    refreshWord.textContent = 'Checking…';
     refreshMsg.textContent = '';
     try { await load(true); } catch { feedOk = false; }
     refreshing = false;
     refreshBtn.removeAttribute('aria-disabled');
-    refreshBtn.textContent = 'Refresh';
+    refreshWord.textContent = 'Refresh';
     renderUpdated();
     // Say plainly when there was nothing newer: the source itself is half-hourly
     if (!feedOk) refreshMsg.textContent = offline() ? 'No signal. Showing the saved copy.' : "Couldn't get new data. Showing the saved copy.";

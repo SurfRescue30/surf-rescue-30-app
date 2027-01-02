@@ -1467,26 +1467,29 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 .tile.is-old .tile-big { color: var(--grey); }
 .measured-over, .warnings-stale { font-weight: 700; color: #8A1500; }
 #measured-card { padding: 0 0.9rem; }
-#measured-card > summary { margin: 0; padding: 0.6rem 0; font-size: 0.9rem; font-weight: 400; line-height: 1.35; }
-#measured-card > p { margin: 0 0 0.7rem; }
-.measured-text { flex: 1; }
-.readings { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+#measured-line { display: flex; align-items: center; min-height: 48px; margin: 0; padding: 0 0 0.7rem; border: none; list-style: none; font-size: 0.9rem; font-weight: 400; line-height: 1.35; text-transform: none; letter-spacing: 0; }
+#measured-line::-webkit-details-marker { display: none; }
+#measured-line::after { content: '›'; margin-right: 0.3rem; font-size: 1.5rem; transform: rotate(90deg); }
+#measured-notes[open] #measured-line::after { transform: rotate(-90deg); }
+#measured-notes > p { margin: 0 0 0.7rem; }
+.readings { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .reading > * { display: block; }
 .reading b { font-size: 1.15rem; }
 .reading.is-old b { color: var(--grey); }
 .reading-label, .measured-when { font-size: 0.8rem; color: var(--grey); }
-#measured-card .measured-over { display: block; margin-top: 0.4rem; font-size: 0.85rem; }
+#sea-over { margin: -0.6rem 0 0.9rem; font-size: 0.85rem; line-height: 1.35; }
 @media (max-width: 599px) { #wx-now .tile:nth-child(3) { grid-column: 1 / -1; } }
-/* When the page was updated, with Refresh beside it */
-#wx-fresh { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 48px; padding: 0 0.2rem; }
-#wx-fresh p { margin: 0; line-height: 1.35; }
-#wx-updated { font-size: 0.9rem; font-weight: 700; }
-#wx-updated.is-stale { color: #8A1500; }
-#wx-refresh-msg { display: block; font-size: 0.8rem; color: var(--grey); }
+#wx-updated { font-size: 0.8rem; }
+#wx-updated.is-stale { font-weight: 700; color: #8A1500; }
+/* Refresh looks small; its tap area is still 48px */
+.measured-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.measured-head h2 { margin: 0; }
 #wx-refresh {
-  flex: none; min-width: 100px; min-height: 48px; padding: 0 0.8rem; border: 2px solid var(--navy); border-radius: 12px;
-  background: var(--white); color: var(--navy); font: inherit; font-size: 0.95rem; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; gap: 0.3rem; min-height: 48px; margin-right: -0.5rem; padding: 0 0.5rem; border: none;
+  background: none; color: var(--navy); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer;
 }
+#wx-refresh-msg { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--grey); }
+#wx-refresh-msg:empty { display: none; }
 #wx-refresh[aria-disabled] { opacity: 0.7; }
 
 /* ── Bottom bar: tabs either side of the microphone ── */

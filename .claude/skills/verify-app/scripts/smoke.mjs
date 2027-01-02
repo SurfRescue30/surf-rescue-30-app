@@ -653,10 +653,10 @@ await check('weather: measured readings show their age, grey out, drop off, and 
     await p.goto(url);
     await p.click('[data-tab="weather"]');
     await p.waitForSelector('#wx-now .tile');
-    const shut = await p.evaluate(() => { const d = document.getElementById('measured-card'); return { line: d.innerText, open: d.open, hidden: d.hidden }; });
+    const shut = await p.evaluate(() => { const d = document.getElementById('measured-card'); return { line: d.innerText, open: document.getElementById('measured-notes').open, hidden: d.hidden }; });
     assert(shut.hidden || !shut.open && !/Real readings/.test(shut.line), 'measured should start closed');
-    await p.evaluate(() => { document.getElementById('measured-card').open = true; });
-    const out = await p.evaluate(() => ({ hidden: document.getElementById('measured-card').hidden, text: document.getElementById('measured-card').innerText,
+    await p.evaluate(() => { document.getElementById('measured-notes').open = true; });
+    const out = await p.evaluate(() => ({ hidden: document.getElementById('measured-card').hidden, text: document.getElementById('measured-card').innerText + '\n' + document.getElementById('sea-over').textContent,
       old: document.querySelectorAll('#measured-card .is-old').length, tiles: document.querySelectorAll('#measured-card .reading .measured-when:last-child').length,
       summary: document.getElementById('warnings-summary').textContent, warn: document.getElementById('warnings-body').textContent }));
     await c.close();
@@ -670,12 +670,12 @@ await check('weather: measured readings show their age, grey out, drop off, and 
     show({ wind: [w('Little Bay', 100, 12), w('Kurnell', 20, 14)], buoys: [b('Sydney buoy', 200, 5, true), b('Collaroy buoy', 30, 1, false)] }),
     show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Sydney buoy', 400, 5, true)] }, ago(300)),
     show(undefined)]);
-  assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Measured waves\s+2\.6 m S\s+8 s apart\s+Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
+  assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves\s+2\.6 m S\s+8 s apart\s+Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
   assert(/Worse than forecast: Kurnell measured 40 kn.*Sydney buoy measured 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
   assert(swap.tiles === 2 && swap.old === 1 && /Kurnell/.test(swap.text) && /5\.0 m S/.test(swap.text) && !/Collaroy|1\.0 m/.test(swap.text), JSON.stringify(swap));
-  assert(gone.tiles === 0 && /Measured wind\s+No recent reading\s+Measured waves\s+No recent reading/.test(gone.text), JSON.stringify(gone));
-  const order = await page.evaluate(() => ['warnings-card', 'measured-card', 'sea-card', 'wx-now', 'wx-strip', 'map-wrap', 'bom-card'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
+  assert(gone.tiles === 0 && /Wind\s+No recent reading\s+Waves\s+No recent reading/.test(gone.text), JSON.stringify(gone));
+  const order = await page.evaluate(() => ['warnings-card', 'sea-card', 'measured-card', 'wx-now', 'wx-strip', 'map-wrap', 'bom-card'].map(id => document.getElementById(id)).every((e, i, a) => !i || a[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
   assert(order, 'weather cards out of order');
   assert(none.hidden, 'card shown with no measurements in the feed');
   assert(/No current warnings/.test(fresh.summary) && /when checked 5 h ago/.test(gone.summary) && /Check BOM/.test(gone.warn) && !/✓/.test(gone.warn), `${fresh.summary} | ${gone.summary} | ${gone.warn}`);
@@ -687,7 +687,7 @@ await check('weather: update time and Refresh say what really happened', async (
   let mins = 40, down = false;
   const t0 = Date.now(), iso = m => new Date(t0 - m * 60000).toISOString();
   await c.route('**/*windy.com/**', r => r.abort());
-  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => down ? r.abort() : r.fulfill({ json: { ...feedFixture, updated: iso(mins), model: { at: iso(mins), wx: forecastFixture, sea: marineFixture } } }));
+  await c.route('https://raw.githubusercontent.com/**/weather.json*', r => down ? r.abort() : r.fulfill({ json: { ...feedFixture, updated: iso(mins), measured: { wind: [], buoys: [] }, model: { at: iso(mins), wx: forecastFixture, sea: marineFixture } } }));
   const p = await c.newPage();
   await p.goto(url);
   await p.click('[data-tab="weather"]');
@@ -697,7 +697,7 @@ await check('weather: update time and Refresh say what really happened', async (
     await p.waitForFunction(w => document.getElementById('wx-refresh-msg').textContent.includes(w), want, { timeout: 15000 });
     return p.textContent('#wx-updated');
   };
-  assert(/^Updated \d\d:\d\d, 40 min ago$/.test(await press('Nothing newer yet')), 'same data should keep its age');
+  assert(/updated 40 min ago$/.test(await press('Nothing newer yet')), 'same data should keep its age');
   mins = 5;
   assert(/5 min ago/.test(await press('New data loaded')), 'new data not shown');
   down = true;
