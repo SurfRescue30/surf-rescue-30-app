@@ -642,11 +642,12 @@ await check('weather: the forecast point is out at sea, and both requests ask fo
 
 await check('weather: measured readings show their age, grey out, drop off, and flag worse than forecast', async () => {
   const ago = m => new Date(Date.now() - m * 60000).toISOString();
-  const show = async (measured, updated = ago(5), warnings = []) => {
+  const show = async (measured, updated = ago(5), warnings = [], calm = null) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-AU', timezoneId: 'Australia/Sydney' });
     await c.addInitScript(fakeSpeech);
     await c.addInitScript(() => localStorage.setItem('surfPatrolShift', JSON.stringify({ duty: 'Patrol', dutyOther: '', date: '2026-10-31', skipper: 'A', driver: 'B', crew: [], loggedOff: [] })));
-    await c.route('**/api.open-meteo.com/**', r => r.fulfill({ json: forecastFixture }));
+    const wx = calm == null ? forecastFixture : { ...forecastFixture, hourly: { ...forecastFixture.hourly, wind_speed_10m: forecastFixture.hourly.time.map(() => calm) } };
+    await c.route('**/api.open-meteo.com/**', r => r.fulfill({ json: wx }));
     await c.route('**/marine-api.open-meteo.com/**', r => r.fulfill({ json: marineFixture }));
     await c.route('https://raw.githubusercontent.com/**/weather.json*', r => r.fulfill({ json: { ...feedFixture, updated, warnings, measured } }));
     const p = await c.newPage();
@@ -664,7 +665,9 @@ await check('weather: measured readings show their age, grey out, drop off, and 
   };
   const w = (name, m, kn) => ({ name, at: ago(m), kn, gust: kn + 8, dir: 'S' });
   const b = (name, m, hs, offshore) => ({ name, at: ago(m), hs, offshore, period: 8, dir: 180 });
-  const [fresh, old, swap, gone, none] = await Promise.all([
+  const [light, strong, fresh, old, swap, gone, none] = await Promise.all([
+    show({ wind: [w('Kurnell', 20, 17)], buoys: [] }, ago(5), [], 5),
+    show({ wind: [w('Kurnell', 20, 18)], buoys: [] }, ago(5), [], 5),
     show({ wind: [w('Little Bay', 20, 16), w('Kurnell', 20, 40)], buoys: [b('Sydney buoy', 50, 2.6, true), b('Collaroy buoy', 30, 9, false)] }),
     show({ wind: [w('Kurnell', 100, 40)], buoys: [b('Sydney buoy', 200, 5, true)] }, ago(100)),
     show({ wind: [w('Little Bay', 100, 12), w('Kurnell', 20, 14)], buoys: [b('Sydney buoy', 200, 5, true), b('Collaroy buoy', 30, 1, false)] }),
@@ -672,6 +675,7 @@ await check('weather: measured readings show their age, grey out, drop off, and 
     show(undefined)]);
   assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves\s+2\.6 m S\s+8 s apart\s+Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
   assert(/Worse than forecast: Kurnell's last reading was 40 kn.*Sydney buoy's last reading was 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
+  assert(!/Worse/.test(light.text) && /Worse than forecast: Kurnell's last reading was 18 kn, forecast 5 kn/.test(strong.text), `18 kn minimum: ${light.text} | ${strong.text}`);
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
   assert(swap.tiles === 2 && swap.old === 1 && /Kurnell/.test(swap.text) && /5\.0 m S/.test(swap.text) && !/Collaroy|1\.0 m/.test(swap.text), JSON.stringify(swap));
   assert(gone.tiles === 0 && /Wind\s+No recent reading\s+Waves\s+No recent reading/.test(gone.text), JSON.stringify(gone));
