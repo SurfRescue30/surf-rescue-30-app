@@ -671,7 +671,7 @@ await check('weather: measured readings show their age, grey out, drop off, and 
     show({ wind: [w('Kurnell', 200, 40)], buoys: [b('Sydney buoy', 400, 5, true)] }, ago(300)),
     show(undefined)]);
   assert(fresh.tiles === 2 && !fresh.old && /Little Bay/.test(fresh.text) && /Waves\s+2\.6 m S\s+8 s apart\s+Sydney buoy/.test(fresh.text) && /16 kn S/.test(fresh.text) && /20 min ago/.test(fresh.text), JSON.stringify(fresh));
-  assert(/Worse than forecast: Kurnell measured 40 kn.*Sydney buoy measured 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
+  assert(/Worse than forecast: Kurnell's last reading was 40 kn.*Sydney buoy's last reading was 2\.6 m/.test(fresh.text) && !/9\.0 m waves/.test(fresh.text), fresh.text);
   assert(old.tiles === 2 && old.old === 2 && !/Worse/.test(old.text), JSON.stringify(old));
   assert(swap.tiles === 2 && swap.old === 1 && /Kurnell/.test(swap.text) && /5\.0 m S/.test(swap.text) && !/Collaroy|1\.0 m/.test(swap.text), JSON.stringify(swap));
   assert(gone.tiles === 0 && /Wind\s+No recent reading\s+Waves\s+No recent reading/.test(gone.text), JSON.stringify(gone));
