@@ -769,7 +769,6 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   assert(/around 1\.6 m/.test(text) && /up to 3\.2 m/.test(text), `text "${text}"`);
   assert((await page.textContent('#sea-state')) === 'Moderate seas', 'sea state word');
   assert(/Risky/.test(await page.textContent('#sea-rating')) && /strong wind warning for this day/.test(await page.textContent('#sea-why')), 'a BOM wind warning day should not be green');
-  assert(/Yellow from 2\.5 m waves or 18 kn.*red from 3\.5 m waves or 26 kn/.test(await page.textContent('#sea-limits')), 'limits shown');
   assert(await page.locator('.s-capsized').count() === 0, 'boat flipped when not dangerous');
   assert(/BOM for/.test(await page.textContent('#sea-bom')) && (await page.isVisible('#sea-warning') || /Strong Wind Warning/i.test(await page.textContent('#warnings-summary'))), 'BOM for today missing');
   assert(!(await page.isVisible('#sea-warning')) || !(await page.textContent('#sea-warning')).includes((await page.textContent('#warnings-body strong')).replace('⚠️ ', '')), 'same warning shown twice');
@@ -817,7 +816,7 @@ await check('coastal boating forecast: days, time slider, wave height and BOM fo
   await page.waitForTimeout(400);
   assert(before !== await sea(), 'the sea should move by itself');
   assert(/Malabar offshore/.test(await page.textContent('.sea-place')), 'location missing');
-  assert(!/About this forecast|guide only/.test(await page.textContent('#sea-card')) && /guide only.*skipper decides/i.test(await page.textContent('#about-forecast')), 'forecast notes belong on the Info tab');
+  assert(!/About this forecast|guide only/.test(await page.textContent('#sea-card')), 'forecast notes were removed at the crew\'s request');
   assert(await page.evaluate(() => document.querySelector('.sea-view').nextElementSibling.classList.contains('sea-time')), 'time slider should sit right under the picture');
   assert(await page.locator('#sea-scene .s-boat-hull').count() === 1, 'boat not drawn');
   // Hour 8 of the test data has rain: the picture shows it, and dry hours don't
@@ -859,7 +858,7 @@ await check('coastal boating forecast: green, yellow and red at the limits, and 
   assert(/one at a time/.test(got[0][2]) && /Experienced skipper/.test(got[1][2]) && /Extreme/.test(got[3][2]) && /Smooth|light pounding/.test(got[4][2]), `ride text ${got.map(g => g[2])}`);
 
   // The crew's wording: no ramp advice, and no outside source named in the conditions
-  const words = await p.evaluate(() => ['sea-why', 'sea-ride', 'sea-text', 'sea-limits'].map(id => document.getElementById(id).textContent).join(' '));
+  const words = await p.evaluate(() => ['sea-why', 'sea-ride', 'sea-text'].map(id => document.getElementById(id).textContent).join(' '));
   assert(!/BOM|NSW|WA |Transport|Maritime|Deckee/.test(words), `source named: ${words}`);
   assert(!/\bramp\b|Botany/i.test(await p.textContent('#sea-card')), 'ramp advice still there');
 
@@ -956,13 +955,12 @@ await check('wind units switch to km/h and are remembered', async () => {
     assert(/Northerly 35 to 45 km\/h/.test(text), `${id}: BOM winds not in km/h`);
     assert(!/\d+ ?(kn|knots)\b/.test(text), `${id} still has knots: ${text.match(/.{20}\d+ ?(kn|knots)\b/)}`);
   }
-  assert(/33 km\/h of wind.*48 km\/h of wind/.test(await page.textContent('#sea-limits')), 'limits not in km/h');
   await page.reload();
   await page.click('[data-tab="weather"]');
   await page.waitForSelector('#sea-tiles .tile', { timeout: 5000 });
   assert((await page.textContent('#sea-tiles')).includes('28 km/h'), 'units not remembered');
   await page.click('#wind-unit label:has-text("knots")');
-  assert(/Northerly 20 to 25 knots/.test(await page.textContent('#sea-card')) && /18 kn of wind/.test(await page.textContent('#sea-limits')), 'not back in knots');
+  assert(/Northerly 20 to 25 knots/.test(await page.textContent('#sea-card')), 'not back in knots');
 });
 
 await check('live map: one Windy map whose layer follows the pills; full screen', async () => {

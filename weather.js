@@ -439,9 +439,6 @@
       tile('Rain', `${fmt(h.precipitation?.[i], 1)} mm`, `air ${fmt(h.temperature_2m?.[i])} °C`),
       tile('UV', fmt(h.uv_index?.[i]), h.uv_index?.[i] == null ? '' : uvWord(Math.round(h.uv_index[i]))));
     $('sea-ride').textContent = rideFor(hs);
-    const { risky, dangerous } = APP_CONFIG.seaLimits;
-    const from = l => `${l.waves.toFixed(1)} m waves or ${fmt(wind(l.wind))} ${windLabel()} of wind`;
-    $('sea-limits').textContent = `Yellow from ${from(risky)}, red from ${from(dangerous)}. A strong wind warning makes the day at least yellow, a gale warning red. Set for our 7.6 m boat and an experienced crew.`;
     drawWave(hs, max, period, level === 2, { night: isNight(h, i), code: h.weather_code?.[i] ?? 0, rain: h.precipitation?.[i] || 0, wind: h.wind_speed_10m[i] || 0, gust: h.wind_gusts_10m[i], dir: h.wind_direction_10m[i], swell: m.swell_wave_height[j], swellPeriod: m.swell_wave_period[j], moon: Moon.isUp(ms, point.lat, point.lon) });
     renderSeaBom(day.key);
   }
